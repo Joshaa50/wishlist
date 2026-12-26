@@ -58,14 +58,18 @@
 <li>In a shop, tap <b>Share</b> and choose <b>Wishlist</b>.</li></ol>
 <p class="soft">Added it before and can't see it in the Share menu? Remove the icon and install it again. Your list is safe.</p></div>
 <div id="for-iphone"><ol class="steps">
+<li>Copy your code.<button data-give="code">Copy code</button></li>
+<li>Get the shortcut. If it downloads, tap the download to open it.<a class="shop" id="getit" href="./Wishlist.shortcut" target="_blank" rel="noopener">Get the shortcut</a></li>
+<li>Tap <b>Set Up Shortcut</b>, paste your code, then tap <b>Add Shortcut</b>.</li></ol>
+<p class="soft">Then in a shop, tap Share and choose Wishlist. The first time, your iPhone asks if it can connect, so tap Allow. Keep the shortcut to yourself, because it holds your code.</p>
+<details><summary>Didn't open? Make it yourself</summary><ol class="steps">
 <li>Open the <b>Shortcuts</b> app and tap <b>+</b>. Name the shortcut <b>Wishlist</b>.</li>
 <li>Tap the <b>ⓘ</b> and turn on <b>Show in Share Sheet</b>. In the box that says what it receives, choose only <b>URLs</b>.</li>
 <li>Add the action <b>Get Contents of URL</b>. Paste this address into it.<button data-give="address">Copy address</button></li>
 <li>Open that action's options. Set Method to <b>POST</b> and Request Body to <b>JSON</b>.</li>
-<li>Add a <b>Text</b> field. Key: <b>code</b>. Paste your private code as the value.<button data-give="code">Copy code</button></li>
+<li>Add a <b>Text</b> field. Key: <b>code</b>. Paste your private code as the value.</li>
 <li>Add another <b>Text</b> field. Key: <b>link</b>. For the value, choose the variable <b>Shortcut Input</b>.</li>
-<li>Add the action <b>Show Notification</b> and set its text to the variable <b>Contents of URL</b>. Tap <b>Done</b>.</li></ol>
-<p class="soft">In a shop, tap Share and choose Wishlist. The first time, your iPhone asks if it can connect, so tap Allow. Keep this shortcut to yourself, because it holds your code.</p></div>
+<li>Add the action <b>Show Notification</b> and set its text to the variable <b>Contents of URL</b>. Tap <b>Done</b>.</li></ol></details></div>
 <button class="plain" id="shclose">Close</button></div></dialog>
 <dialog id="alerts" aria-labelledby="at"><div class="sheet"><h2 id="at">Phone alerts</h2><p id="ainfo"></p><button class="main" id="aon" hidden>Turn on alerts</button><button id="aoff" hidden>Turn off alerts on this phone</button><button class="plain" id="aclose">Close</button></div></dialog>
 <dialog id="view"><div class="sheet" id="sheet"></div></dialog>
