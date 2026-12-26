@@ -37,6 +37,7 @@ header button{background:var(--tag)}
 .face .foot{margin-top:auto}
 small,.soft{color:var(--soft);font-size:14px}
 .foot{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}.foot .wide{flex-basis:100%}
+.pair{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 8px}.pair b,.pair s{font-weight:600;font-variant-numeric:tabular-nums}#sheet .pair{justify-content:flex-start}#sheet .pair small{min-width:7em}
 .price{font-size:29px;font-weight:800;font-variant-numeric:tabular-nums}.price.low,.drop{color:var(--pink)}s{color:var(--soft)}.drop{font-weight:700}
 .stamp{position:absolute;z-index:1;right:9px;top:44px;rotate:9deg;background:var(--pink);color:light-dark(#fff,#2a0a1e);font:800 15px/1 Gabarito,sans-serif;border-radius:999px;padding:8px 11px}
 .lowest{justify-self:start;background:var(--pink);color:light-dark(#fff,#2a0a1e);font-weight:700;border-radius:999px;padding:5px 12px}

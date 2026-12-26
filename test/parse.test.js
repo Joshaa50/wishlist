@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { newsFor, parseProduct, safeUrl, sizeMatches } from '../supabase/functions/wishlist/parse.js'
+import { boardFor, newsFor, originalPrice, parseProduct, safeUrl, shopifyUrl, sizeMatches } from '../supabase/functions/wishlist/parse.js'
 
 const page = (o) => `<html><script type="application/ld+json">${JSON.stringify(o)}</script></html>`
 const offer = (price, stock, cur = 'GBP') => ({ '@type': 'Offer', price, priceCurrency: cur, availability: `https://schema.org/${stock}` })
@@ -28,6 +28,27 @@ test('news only for drops and restocks', () => {
   assert.equal(newsFor(i, { price: 50, stock: 'in', sizeStock: 'in' }).type, 'size')
   assert.equal(newsFor(i, { price: 60, stock: 'in', sizeStock: 'out' }), null)
   assert.equal(newsFor({ name: 'New' }, { price: 10, stock: 'in' }), null)
+})
+test('finds the price before a sale', () => {
+  const shop = 'https://uk.shop.com/en-gb/products/tank?x=1'
+  assert.equal(shopifyUrl(shop, '<img src="//uk.shop.com/cdn/shop/a.jpg">'), 'https://uk.shop.com/en-gb/products/tank.js')
+  assert.equal(shopifyUrl(shop, '<p>'), null)
+  assert.equal(originalPrice('', shop, 16.2, { variants: [{ price: 1620, compare_at_price: 5400 }] }), 54)
+  assert.equal(originalPrice('', shop, 16.2, { variants: [{ price: 2100, compare_at_price: 7000 }] }), null)
+  assert.equal(originalPrice('', shop, 42, { variants: [{ price: 4200, compare_at_price: null }] }), null)
+  const g = (h) => `"handle":"${h}","inStock":true,"price":17.5,"compareAtPrice":35,"currencyCode":"GBP"`
+  assert.equal(originalPrice(g('tank'), shop, 17.5), 35)
+  assert.equal(originalPrice(g('other'), shop, 17.5), null)
+  const s = '"masterSku":"MUK200050865","name":"Rollerball","price":35,"priceGBP":35,"previousPriceGBP":70'
+  assert.equal(originalPrice(s, 'https://www.spacenk.com/uk/a-MUK200050865.html', 35), 70)
+})
+test('sorts items into boards by shop, then by name', () => {
+  assert.equal(boardFor('https://swtactive.com/en-gb/products/flx-micro-shorts-black', 'Micro Shorts'), 'Gym kit')
+  assert.equal(boardFor('https://www.spacenk.com/uk/x.html', 'Candle'), 'Skincare')
+  assert.equal(boardFor('https://www2.hm.com/en_gb/productpage.1.html', 'Sports bra'), 'Outfits')
+  assert.equal(boardFor('https://www.next.co.uk/a', 'High waist leggings'), 'Gym kit')
+  assert.equal(boardFor('https://www.next.co.uk/a', 'Linen midi dress'), 'Outfits')
+  assert.equal(boardFor('https://www.schmidt.com/a', 'Vase'), '')
 })
 test('refuses private addresses', () => {
   for (const u of ['http://shop.com/', 'https://localhost/', 'https://127.0.0.1/', 'https://10.0.0.1/', 'https://db.internal/', 'https://a.com:8080/', 'x']) assert.equal(safeUrl(u), null)

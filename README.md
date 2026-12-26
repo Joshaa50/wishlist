@@ -18,4 +18,6 @@ The list itself is not in this repo. It lives in Supabase, and every request nee
 
 Prices come from the schema.org product data on each shop's page, in pounds only. Space NK, Oner Active and Gymshark work. Zara blocks automatic checks, so type those prices in. Shops that need another approach go in `parse.js`.
 
+The price before a sale isn't in that data, so `originalPrice` reads it from each shop's own product data. When a shop shows none, the site uses the price the item was saved at. `boardFor` sorts items into boards by shop, then by name.
+
 Discount codes are added separately to `wl_codes` with their source. They are never tested at checkout.

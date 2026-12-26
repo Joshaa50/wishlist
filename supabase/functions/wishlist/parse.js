@@ -63,6 +63,48 @@ export function parseProduct(html, size = '') {
   }
 }
 
+const productPath = (url) => new URL(url).pathname.match(/^(.*\/products\/([^/]+?))\/?$/)
+
+/** Shopify shops publish each product as data at its own address plus ".js". */
+export function shopifyUrl(url, html) {
+  const m = productPath(url)
+  return m && /cdn\.shopify\.com|\/cdn\/shop\//.test(html) ? new URL(url).origin + m[1] + '.js' : null
+}
+
+/** The full price before a sale, or null when the shop doesn't show one. `shopify` is the data at shopifyUrl, if any. */
+export function originalPrice(html, url, price, shopify = null) {
+  const seen = []
+  for (const p of products(html)) for (const o of [p, ...list(p.hasVariant)].flatMap((v) => list(v?.offers))) {
+    for (const s of list(o?.priceSpecification)) if (/ListPrice|StrikethroughPrice/i.test(s?.priceType ?? '') && s.priceCurrency === 'GBP') seen.push(Number(s.price))
+  }
+  // Shopify prices are in pence. A variant at today's price also proves the data is in the same currency.
+  for (const v of list(shopify?.variants)) if (v?.price === Math.round(price * 100)) seen.push(v.compare_at_price / 100)
+  const handle = productPath(url)?.[2]
+  if (handle) for (const m of html.matchAll(/"handle":"([^"]+)"[^{}[\]]{0,120}?"price":([\d.]+),"compareAtPrice":([\d.]+),"currencyCode":"GBP"/g)) if (m[1] === handle) seen.push(Number(m[3]))
+  const sku = url.match(/M?UK\d{6,}/)?.[0]
+  if (sku) for (const m of html.matchAll(/"masterSku":"([^"]+)"[^{}[\]]{0,400}?"priceGBP":([\d.]+),"previousPriceGBP":([\d.]+)/g)) if (m[1] === sku && Number(m[2]) === price) seen.push(Number(m[3]))
+  const higher = seen.filter((n) => n > price)
+  return higher.length ? Math.max(...higher) : null
+}
+
+const SHOP_BOARD = [
+  [/gym|active|sport|fitness|lululemon|sweatybetty|athlet|yoga|^alo$/i, 'Gym kit'],
+  [/spacenk|boots|sephora|cultbeauty|lookfantastic|beauty|skin/i, 'Skincare'],
+  [/zara|asos|^hm$|mango|bershka|pullandbear|stradivarius|riverisland|newlook|prettylittlething|houseofcb/i, 'Outfits'],
+]
+const WORD_BOARD = [
+  [/\b(leggings?|sports? bras?|gym|workout|training|running|yoga|pilates|activewear|sportswear|seamless|joggers?|unitards?)\b/i, 'Gym kit'],
+  [/\b(serum|moisturi[sz]er|cleanser|toner|spf|sunscreen|skincare|face mask|eye cream|cream|balm|lotion|makeup|mascara|lipstick|lip|foundation|concealer|blush|bronzer|powder|perfume|fragrance|parfum|shampoo|conditioner)\b/i, 'Skincare'],
+  [/\b(dress|jeans|trousers|skirt|shirt|blouse|t-?shirt|top|tee|tank|shorts|jacket|coat|blazer|jumper|cardigan|knit|boots|heels|shoes|trainers|sandals|bag|bikini|swimsuit|jumpsuit)\b/i, 'Outfits'],
+]
+/** Picks a board from the shop first, then from what the item is called. Empty when neither says. */
+export function boardFor(url, text = '') {
+  const host = new URL(url).hostname.split('.').slice(0, -1)
+  const shop = SHOP_BOARD.find(([re]) => host.some((part) => re.test(part)))
+  const words = `${text} ${new URL(url).pathname.replace(/[-_/]+/g, ' ')}`
+  return (shop ?? WORD_BOARD.find(([re]) => re.test(words)))?.[1] ?? ''
+}
+
 /** What to tell someone after a check, or null if nothing changed for the better. */
 export function newsFor(item, next) {
   const gbp = (n) => '£' + n.toFixed(2)

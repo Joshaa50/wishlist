@@ -1,6 +1,6 @@
 import postgres from 'npm:postgres@3.4.5'
 import webpush from 'npm:web-push@3.6.7'
-import { newsFor, parseProduct, safeUrl } from './parse.js'
+import { boardFor, newsFor, originalPrice, parseProduct, safeUrl, shopifyUrl } from './parse.js'
 
 // Deployed with verify_jwt off: every request must carry the list's private code or the scheduler's secret.
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { max: 2, prepare: false })
@@ -30,15 +30,25 @@ async function push(text: string) {
   }))
 }
 
+const get = (url: string) => fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(20000), headers: { accept: 'text/html', 'accept-language': 'en-GB', 'user-agent': 'WishlistPriceCheck/1.0' } })
+
+/** Shopify's own data for the product, which holds the price before a sale. Missing data is fine. */
+async function shopifyData(url: string, html: string) {
+  const at = shopifyUrl(url, html)
+  if (!at) return null
+  try { const r = await get(at); if (r.ok) return await r.json(); await r.body?.cancel() } catch { /* the page's own price still counts */ }
+  return null
+}
+
 async function readShop(url: string, size: string) {
   let next = safeUrl(url)
   for (let hop = 0; next && hop < 5; hop++) {
-    const r = await fetch(next, { redirect: 'manual', signal: AbortSignal.timeout(20000), headers: { accept: 'text/html', 'accept-language': 'en-GB', 'user-agent': 'WishlistPriceCheck/1.0' } })
+    const r = await get(next)
     const to = r.headers.get('location')
     if (r.status >= 300 && r.status < 400 && to) { await r.body?.cancel(); next = safeUrl(new URL(to, next).href); continue }
     if (!r.ok) { await r.body?.cancel(); return { note: r.status === 404 || r.status === 410 ? "The shop's page has gone, so it may be discontinued." : "This shop blocks automatic price checks, so have a look on its site." } }
-    const found = parseProduct(await r.text(), size)
-    return found ? { found } : { note: "Couldn't find a price on the shop's page." }
+    const html = await r.text(), found = parseProduct(html, size)
+    return found ? { found: { ...found, original: originalPrice(html, next, found.price, await shopifyData(next, html)) } } : { note: "Couldn't find a price on the shop's page." }
   }
   return { note: "That link can't be checked." }
 }
@@ -51,9 +61,10 @@ async function check(id: string) {
   if (!item?.url || item.bought) return null
   let res
   try { res = await readShop(item.url, item.size ?? '') } catch { res = { note: "The shop's page didn't load last time." } }
-  if (!res.found) { await patchItem(id, { checkNote: res.note }); return null }
+  const sorted = item.board ? {} : { board: boardFor(item.url, res.found?.name ?? item.name) }
+  if (!res.found) { await patchItem(id, { ...sorted, checkNote: res.note }); return null }
   const f = res.found, news = newsFor(item, f), history = Array.isArray(item.history) ? item.history : []
-  const patch: Record<string, unknown> = { price: f.price, stock: f.stock, sizeStock: f.sizeStock, image: f.image ?? item.image ?? null, sizes: f.sizes, checkedAt: now(), checkNote: null }
+  const patch: Record<string, unknown> = { ...sorted, price: f.price, original: f.original, stock: f.stock, sizeStock: f.sizeStock, image: f.image ?? item.image ?? null, sizes: f.sizes, checkedAt: now(), checkNote: null }
   if (item.autoName && f.name) Object.assign(patch, { name: f.name, autoName: false })
   if (typeof item.savedPrice !== 'number') patch.savedPrice = f.price
   if (item.price !== f.price || !history.length) patch.history = [...history, { d: now(), p: f.price }].slice(-90)
