@@ -112,6 +112,18 @@ async function daily() {
   return { checked }
 }
 
+/** Checks the private code. Too many wrong tries, from one place or overall, close the door for a while, even to the right code. */
+async function access(req: Request, given: unknown): Promise<'ok' | 'wrong' | 'wait'> {
+  const who = await sha('try:' + (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim())
+  const [t] = await sql`select count(*) filter (where who = ${who} and at > now() - interval '15 minutes')::int mine, count(*)::int everyone from wl_tries where at > now() - interval '1 hour'`
+  if (t.mine >= 10 || t.everyone >= 100) return 'wait'
+  const code = String(given ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
+  if (code && (await sha(code)) === (await config('access_hash'))) return 'ok'
+  await sql`insert into wl_tries (who) values (${who})`
+  await sql`delete from wl_tries where at < now() - interval '1 day'`
+  return 'wrong'
+}
+
 const TABLES: Record<string, string> = { items: 'wl_items', codes: 'wl_codes' }
 
 Deno.serve(async (req) => {
@@ -125,8 +137,9 @@ Deno.serve(async (req) => {
       return reply(await daily())
     }
     // The shortcut sends the code with the link, because that takes fewer steps to set up than a header.
-    const code = String(req.headers.get('x-wishlist-code') ?? body.code ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
-    if (!code || (await sha(code)) !== (await config('access_hash'))) return body.code ? new Response("The wishlist code in this shortcut isn't right.", { status: 401 }) : reply({ error: 'code' }, 401)
+    const door = await access(req, req.headers.get('x-wishlist-code') ?? body.code)
+    if (door === 'wait') return body.code ? new Response('Too many wrong codes. Try again in an hour.', { status: 429 }) : reply({ error: 'wait' }, 429)
+    if (door === 'wrong') return body.code ? new Response("The wishlist code in this shortcut isn't right.", { status: 401 }) : reply({ error: 'code' }, 401)
     if (body.code) return new Response(await share(linkIn(body.link)), { headers: { 'content-type': 'text/plain; charset=utf-8' } })
     const id = String(body.id ?? '')
     const table = TABLES[body.col]

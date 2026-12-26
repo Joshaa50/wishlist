@@ -130,7 +130,7 @@ $('sheet').addEventListener('click',async e=>{codeClick(e);const z=e.target.clos
  if(a==='del'){const b=strip(i);if(await write(()=>ref(i.id).delete())){$('view').close();toast('Removed',()=>write(()=>ref(i.id).set(b)))}}})
 $('view').addEventListener('close',()=>viewing=null)
 $('gate').addEventListener('submit',async e=>{e.preventDefault();store.setCode($('code').value);$('gerr').hidden=true
- try{await store.refresh()}catch(x){store.setCode('');$('gerr').textContent=x.code==='code'?"That code isn't right. Check it and try again.":"Can't reach your list right now. Check your connection and try again.";$('gerr').hidden=false;return}
+ try{await store.refresh()}catch(x){store.setCode('');$('gerr').textContent=x.code==='code'?"That code isn't right. Check it and try again.":x.code==='wait'?'Too many wrong tries. Wait an hour, then try again.':"Can't reach your list right now. Check your connection and try again.";$('gerr').hidden=false;return}
  start()})
 // Sharing: Android puts the installed app in its Share menu and opens it here. An iPhone needs a shortcut, which saves through the backend.
 let shared=null;{const q=new URLSearchParams(location.search);if(q.has('text')||q.has('url')||q.has('title')){shared=link([q.get('url'),q.get('text'),q.get('title')].filter(Boolean).join(' '));history.replaceState(null,'',location.pathname+location.hash)}}

@@ -14,6 +14,7 @@ async function call(action, body = {}) {
     r = await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json', 'x-wishlist-code': code }, body: JSON.stringify({ ...body, action }) })
   } catch { throw { code: 'unavailable' } }
   if (r.status === 401) throw { code: 'code' }
+  if (r.status === 429) throw { code: 'wait' }
   if (!r.ok) throw { code: 'unavailable' }
   return r.json()
 }
