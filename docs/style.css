@@ -53,6 +53,7 @@ input,select{min-height:48px;width:100%;border:2px solid var(--line);border-radi
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.acts{display:flex;flex-wrap:wrap;gap:8px}.acts>*{flex:1 1 auto}
 .paste{display:flex;gap:8px}.paste button{flex:none}
 a.shop{display:grid;place-items:center;min-height:50px;border-radius:12px;background:var(--deep);color:var(--ondeep);font-weight:700;text-decoration:none}
+.tip{display:grid;gap:12px;background:var(--tag);border-radius:16px;padding:16px;margin-bottom:14px}.tip b{font-size:17px}
 .steps a.shop{margin-top:8px}summary{min-height:44px;display:flex;align-items:center;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .steps{margin:0 0 14px;padding-left:22px;display:grid;gap:12px}.steps button{display:block;margin-top:8px}#share [aria-pressed=true]{background:var(--deep);color:var(--ondeep)}
 .sizes{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.sizes button[aria-pressed=true]{background:var(--deep);color:var(--ondeep)}
@@ -62,3 +63,4 @@ a.shop{display:grid;place-items:center;min-height:50px;border-radius:12px;backgr
 #gate{max-width:440px;margin:auto;padding:14vh 16px}
 #err{color:var(--pink);font-weight:600}[hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
+.get{max-width:480px;margin:auto;padding:36px 20px;display:grid;gap:22px}

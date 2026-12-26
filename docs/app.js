@@ -136,9 +136,12 @@ $('gate').addEventListener('submit',async e=>{e.preventDefault();store.setCode($
 let shared=null;{const q=new URLSearchParams(location.search);if(q.has('text')||q.has('url')||q.has('title')){shared=link([q.get('url'),q.get('text'),q.get('title')].filter(Boolean).join(' '));history.replaceState(null,'',location.pathname+location.hash)}}
 function takeShared(){if(shared===null)return;const u=shared;shared=null;u?addLink(u):toast("That didn't include a link. Open the item's page and share it from there.")}
 const phone=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)?'iphone':/Android/.test(navigator.userAgent)?'android':''
-$('howto').onclick=()=>{$('edit').close();showPhone(phone||'iphone');$('share').showModal()}
-// An app opened from the iPhone Home Screen can't install shortcuts itself, so this one link goes to Safari.
-if(navigator.standalone)$('getit').href=new URL('./Wishlist.shortcut',location.href).href.replace('https:','x-safari-https:')
+const setup=()=>{$('edit').close();showPhone(phone||'iphone');$('share').showModal()}
+$('howto').onclick=$('tipgo').onclick=setup
+$('tipno').onclick=()=>{keep('wlTip','no');$('tip').hidden=true}
+try{$('tip').hidden=localStorage.wlTip==='no'}catch{}
+// An app opened from the iPhone Home Screen can't download files itself, so this one link goes to Safari.
+if(navigator.standalone)$('getit').href=new URL('./get.html',location.href).href.replace('https:','x-safari-https:')
 function showPhone(p){for(const k of ['iphone','android']){$('for-'+k).hidden=k!==p;$('pick-'+k).setAttribute('aria-pressed',k===p)}}
 $('share').addEventListener('click',async e=>{const p=e.target.closest('[data-phone]'),c=e.target.closest('[data-give]');if(p)showPhone(p.dataset.phone);if(c)try{await navigator.clipboard.writeText(c.dataset.give==='code'?store.code():API);c.textContent='Copied';setTimeout(()=>c.textContent='Copy '+c.dataset.give,2500)}catch{toast('Copying is blocked here.')}if(e.target.closest('#shclose'))$('share').close()})
 const gate=()=>{$('app').hidden=$('add').hidden=true;$('gate').hidden=false}

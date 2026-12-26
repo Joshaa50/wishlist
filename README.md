@@ -16,7 +16,7 @@ The list itself is not in this repo. It lives in Supabase, and every request nee
 
 ## Sharing from a shop
 
-On Android the installed site is in the Share menu through `share_target` in the manifest. iPhones don't support that, so a shortcut posts `{ code, link }` to the backend, which answers in plain text. The steps are in the app under Save something.
+On Android the installed site is in the Share menu through `share_target` in the manifest. iPhones don't support that, so a shortcut posts `{ code, link }` to the backend, which answers in plain text. The steps are in the app under Save something, and `docs/get.html` hands over the file.
 
 `shortcut/Wishlist.plist` is that shortcut's source, with no code in it: it asks for the code when it is added. Phones only accept a signed copy, made on a Mac with `cp Wishlist.plist unsigned.shortcut && shortcuts sign --mode anyone --input unsigned.shortcut --output Wishlist.shortcut`.
 

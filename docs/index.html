@@ -23,6 +23,7 @@
 <p class="saving" id="saving" hidden></p><button id="budget" hidden></button></div>
 <div class="under">
 <div id="nudges"></div>
+<div class="tip" id="tip" hidden><b>Save from any shop with its Share button</b><span class="acts"><button class="main" id="tipgo">Set it up</button><button id="tipno">Hide this</button></span></div>
 <div id="chips"></div>
 <button id="refresh" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7"/></svg><span id="rlabel">Update all prices</span></button>
 <p id="result" role="status" hidden></p>
@@ -46,7 +47,7 @@
 </div>
 <p id="err" role="alert" hidden></p>
 <div class="acts"><button type="button" id="cancel">Cancel</button><button class="main" id="save">Save</button></div>
-<button type="button" class="plain" id="howto">Share straight from a shop instead</button>
+<button type="button" id="howto">Set up sharing from shops</button>
 <button type="button" class="plain" id="hand">No link? Add it by hand</button>
 </form></dialog>
 <dialog id="share" aria-labelledby="sht"><div class="sheet"><h2 id="sht">Share straight from a shop</h2>
@@ -58,11 +59,10 @@
 <li>In a shop, tap <b>Share</b> and choose <b>Wishlist</b>.</li></ol>
 <p class="soft">Added it before and can't see it in the Share menu? Remove the icon and install it again. Your list is safe.</p></div>
 <div id="for-iphone"><ol class="steps">
-<li>Copy your code.<button data-give="code">Copy code</button></li>
-<li>Get the shortcut. If it downloads, tap the download to open it.<a class="shop" id="getit" href="./Wishlist.shortcut" target="_blank" rel="noopener">Get the shortcut</a></li>
-<li>Tap <b>Set Up Shortcut</b>, paste your code, then tap <b>Add Shortcut</b>.</li></ol>
+<li>Get the shortcut. A page opens in Safari with a button to download it.<a class="shop" id="getit" href="./get.html" target="_blank" rel="noopener">Get the shortcut</a></li>
+<li>Follow the steps there, and enter your private code when it asks.</li></ol>
 <p class="soft">Then in a shop, tap Share and choose Wishlist. The first time, your iPhone asks if it can connect, so tap Allow. Keep the shortcut to yourself, because it holds your code.</p>
-<details><summary>Didn't open? Make it yourself</summary><ol class="steps">
+<details><summary>Didn't work? Make it yourself</summary><ol class="steps">
 <li>Open the <b>Shortcuts</b> app and tap <b>+</b>. Name the shortcut <b>Wishlist</b>.</li>
 <li>Tap the <b>ⓘ</b> and turn on <b>Show in Share Sheet</b>. In the box that says what it receives, choose only <b>URLs</b>.</li>
 <li>Add the action <b>Get Contents of URL</b>. Paste this address into it.<button data-give="address">Copy address</button></li>
