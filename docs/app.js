@@ -21,6 +21,9 @@ const boards=()=>[...new Set([...BASE,...items.map(i=>i.board).filter(Boolean)])
 const live=()=>codes.filter(c=>!c.dead&&!(c.expires&&Date.parse(c.expires)+864e5<Date.now())).sort((a,b)=>String(b.sharedAt||b.foundAt).localeCompare(String(a.sharedAt||a.foundAt)))
 const spent=()=>{const n=new Date();return items.filter(i=>i.bought).reduce((a,i)=>{const d=new Date(i.bought.at);return d.getMonth()===n.getMonth()&&d.getFullYear()===n.getFullYear()&&num(i.bought.price)?a+i.bought.price:a},0)}
 const stock=i=>i.sizeStock==='out'&&i.size?`${i.size} sold out`:i.stock==='out'?'Sold out':i.sizeStock==='in'&&i.size?`${i.size} in stock`:''
+const when=t=>{const d=new Date(t),n=new Date();if(isNaN(d))return'';const time=d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});return d.toDateString()===n.toDateString()?`today at ${time}`:`${day(t)} at ${time}`}
+// Says how fresh the price is: read from the shop, or typed in by hand.
+const fresh=i=>i.checkedAt?`${i.checkNote?'Last checked':'Checked'} ${when(i.checkedAt)}`:num(i.price)?'Price you typed in':''
 const pic=i=>/^https:\/\//.test(i.image||'')?`<img class="photo" src="${esc(i.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:''
 const status=i=>i.bought?`Bought ${day(i.bought.at)}`:stock(i)||(waiting(i)?`Waiting until ${day(i.waitUntil)}`:'')
 function draw(){
@@ -30,6 +33,8 @@ function draw(){
  $('budget').innerHTML=num(limit)?`<b>${esc(gbp(Math.abs(limit-sp)))} ${sp>limit?'over':'left'}</b> for ${mon}, ${esc(gbp(sp))} of ${esc(gbp(limit))} spent<span class="bar"><i class="${sp>limit?'over':''}" style="width:${limit?Math.min(100,sp/limit*100):100}%"></i></span>`:`<u>Set a monthly budget</u>${sp?` (${esc(gbp(sp))} spent in ${mon})`:''}`
  const ns=items.filter(i=>!i.bought).flatMap(i=>[...(i.nudge?.text?[[i,i.nudge.text,'nudge']]:[]),...(waited(i)?[[i,`You waited it out. Still want ${i.name}?`,'waitUntil']]:[])])
  const nc=live().filter(c=>c.isNew).map(c=>`<div class="nudge"><button class="go" data-board="Codes">New ${esc(c.shop)} code to try: ${esc(c.code)}${c.deal?', '+esc(c.deal):''}</button><button data-seen="${esc(c.id)}" aria-label="Dismiss code ${esc(c.code)}">Got it</button></div>`).join('')
+ const open=items.filter(i=>!i.bought),cut=open.reduce((a,i)=>a+drop(i),0);$('saving').hidden=!cut;$('saving').innerHTML=`<b>${esc(gbp(cut))}</b>off your wishlist since you saved it`
+ $('refresh').hidden=board==='Codes'||board==='Bought'||!open.some(i=>i.url)
  $('nudges').innerHTML=nc+ns.map(([i,t,k])=>`<div class="nudge"><button class="go" data-view="${esc(i.id)}">${esc(t)}</button><button data-clear="${esc(i.id)}" data-k="${k}" aria-label="Dismiss: ${esc(t)}">Got it</button></div>`).join('')
  const tabs=['All',...boards(),'Codes','Bought'];if(!tabs.includes(board))board='All'
  $('chips').innerHTML=items.length||codes.length?tabs.map(b=>`<button data-board="${esc(b)}" aria-pressed="${b===board}">${esc(b)}</button>`).join(''):''
@@ -38,49 +43,85 @@ function draw(){
  const age=(a,b)=>String(b.addedAt).localeCompare(String(a.addedAt))
  L.sort((a,b)=>board==='Bought'?String(b.bought.at).localeCompare(String(a.bought.at)):sort==='new'?age(a,b):sort==='low'?(num(a.price)?a.price:1e9)-(num(b.price)?b.price:1e9):drop(b)-drop(a)||age(a,b))
  $('sortrow').hidden=!L.length;$('count').textContent=`${L.length} ${L.length===1?'thing':'things'}`
- $('list').innerHTML=L.map(i=>{const d=!i.bought&&drop(i),p=i.bought?i.bought.price:i.price;return`<button class="tag ${pic(i)?'pic':''}" data-view="${esc(i.id)}"><span><small>${esc(i.shop||'')}${i.size?', '+esc(i.size):''}</small><h3>${esc(i.name)}</h3></span><span class="foot">${num(p)?`<span class="price ${d?'low':''}">${esc(gbp(p))}</span>`:'<span class="soft">Price not checked yet</span>'}${d?`<s>${esc(gbp(from(i)))}</s><span class="drop">${esc(gbp(d))} off</span>`:''}<small>${esc(status(i))}</small></span>${pic(i)}</button>`}).join('')||`<div class="empty"><h2>${items.length?'Nothing here yet':'Seen something you like?'}</h2><p>${board==='Bought'?'Things you mark as bought will show up here.':'Copy its link from the shop, tap Save something, and paste it in. This list will show you when the price drops.'}</p></div>`}
+ $('list').innerHTML=L.map(tagHtml).join('')||`<div class="empty"><h2>${items.length?'Nothing here yet':'Seen something you like?'}</h2><p>${board==='Bought'?'Things you mark as bought will show up here.':'Copy its link from the shop, tap Save something, and paste it. The name, price and photo fill themselves in.'}</p></div>`}
  $('boards').innerHTML=boards().map(b=>`<option value="${esc(b)}">`).join('')
  if(viewing&&$('view').open)sheet()
 }
-const codeTag=c=>{const u=/^https:\/\//.test(c.url||'')?c.url:'',n=esc(c.source||'the web');return`<div class="tag"><span><small>${esc(c.shop)}${c.who?', from '+esc(c.who):''}</small><h3 class="code">${esc(c.code)}</h3><p>${esc(c.deal||'')}</p></span><small>${c.terms?esc(c.terms)+' ':''}Found on ${u?`<a href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`:n}${c.sharedAt?', shared '+esc(day(c.sharedAt)):', seen '+esc(day(c.foundAt))}. Not tested at checkout.</small><div class="acts"><button class="main" data-copy="${esc(c.code)}">Copy code</button><button data-dead="${esc(c.id)}">Didn't work</button></div></div>`}
+const codeTag=c=>{const u=/^https:\/\//.test(c.url||'')?c.url:'',n=esc(c.source||'the web');return`<div class="ticket"><span><small>${esc(c.shop)}${c.who?', from '+esc(c.who):''}</small><h3 class="code">${esc(c.code)}</h3><p>${esc(c.deal||'')}</p></span><small>${c.terms?esc(c.terms)+' ':''}Found on ${u?`<a href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`:n}${c.sharedAt?', shared '+esc(day(c.sharedAt)):', seen '+esc(day(c.foundAt))}. Not tested at checkout.</small><div class="acts"><button class="main" data-copy="${esc(c.code)}">Copy code</button><button data-dead="${esc(c.id)}">Didn't work</button></div></div>`}
 async function codeClick(e){const c=e.target.closest('[data-copy]'),d=e.target.closest('[data-dead]'),n=e.target.closest('[data-seen]')
  if(c)try{await navigator.clipboard.writeText(c.dataset.copy);toast('Code copied')}catch{toast('Copying is blocked here. Press and hold the code instead.')}
  if(n)write(()=>db.doc('codes/'+n.dataset.seen).update({isNew:false}))
  if(d){const r=db.doc('codes/'+d.dataset.dead);if(await write(()=>r.update({dead:true,isNew:false})))toast('Code hidden',()=>write(()=>r.update({dead:false})))}}
+let checking=null,busyIds=new Set()
+// Lowest price seen, once the price has actually moved.
+const lowest=i=>{const h=(Array.isArray(i.history)?i.history:[]).map(x=>x.p).filter(num);return h.length>1&&num(i.price)&&i.price<=Math.min(...h)&&i.price<Math.max(...h)}
+function tagHtml(i){const d=!i.bought&&drop(i),p=i.bought?i.bought.price:i.price
+ return`<div class="hang"><button class="swing ${busyIds.has(i.id)?'busy':''}" data-view="${esc(i.id)}">${!i.bought&&lowest(i)?'<span class="stamp">Lowest yet</span>':''}<span class="face">${pic(i)||`<span class="blank" aria-hidden="true">${esc(i.shop||'Wishlist')}</span>`}<span><small>${esc(i.shop||'')}${i.size?', '+esc(i.size):''}</small><h3>${esc(i.name)}</h3></span><span class="foot"><small class="wide">${i.bought?'You paid':'Current price'}</small>${num(p)?`<span class="price ${d?'low':''}" data-p="${p}">${esc(gbp(p))}</span>`:`<span class="soft">${i.checkNote?'No price yet. Tap to add it':'Not checked yet'}</span>`}${d?`<s>${esc(gbp(from(i)))}</s><span class="drop wide">${esc(gbp(d))} off</span>`:''}${status(i)?`<small class="wide">${esc(status(i))}</small>`:''}${i.bought?'':`<small class="wide">${esc(busyIds.has(i.id)?'Checking…':fresh(i))}</small>`}</span></span></button></div>`}
+const tagOf=id=>document.querySelector(`#list [data-view="${CSS.escape(id)}"]`)
+const calm=matchMedia('(prefers-reduced-motion:reduce)')
+function swing(id){const t=tagOf(id);if(t){t.classList.remove('busy');t.classList.add('go')}}
+/** Rolls the price on a tag from the old figure to the new one. */
+function roll(id,a,b){const el=tagOf(id)?.querySelector('.price');if(!el||!num(a)||!num(b)||a===b||calm.matches)return;const t0=performance.now();const step=t=>{const k=Math.min(1,(t-t0)/900),v=a+(b-a)*(1-(1-k)**3);el.textContent=gbp(k<1?v:b);if(k<1&&el.isConnected)requestAnimationFrame(step)};requestAnimationFrame(step)}
+async function updateAll(){
+ const todo=items.filter(i=>!i.bought&&i.url);if(busyIds.size||!todo.length)return
+ const before=new Map(todo.map(i=>[i.id,i.price])),lost=new Set();busyIds=new Set(before.keys());let done=0
+ $('refresh').disabled=true;$('refresh').setAttribute('aria-busy','true');$('result').hidden=true
+ const label=()=>$('rlabel').textContent=`Checking ${done} of ${todo.length}`;label();draw()
+ const queue=[...todo],worker=async()=>{for(let i;i=queue.shift();){try{await store.call('check',{id:i.id})}catch{lost.add(i.id)}busyIds.delete(i.id);done++;label();swing(i.id)}}
+ await Promise.all([worker(),worker(),worker()])
+ let ok=true;try{await store.refresh()}catch{ok=false}
+ busyIds.clear();draw()
+ const now=todo.map(t=>items.find(i=>i.id===t.id)).filter(Boolean),missed=now.filter(i=>lost.has(i.id)||i.checkNote),got=now.filter(i=>!missed.includes(i)),down=got.filter(i=>num(before.get(i.id))&&i.price<before.get(i.id))
+ got.forEach(i=>roll(i.id,before.get(i.id),i.price))
+ $('result').textContent=!ok?"Couldn't load the new prices. Check your connection and try again.":`${got.length} of ${now.length} ${now.length===1?'price':'prices'} up to date${down.length?`, ${down.length} went down`:''}.${missed.length?` Couldn't read ${missed.map(i=>i.shop?`${i.name} (${i.shop})`:i.name).join(', ')}.`:''}`
+ $('result').hidden=false;$('refresh').disabled=false;$('refresh').removeAttribute('aria-busy');$('rlabel').textContent='Update all prices'
+}
+$('refresh').onclick=updateAll
+async function recheck(i){if(checking||!i?.url||i.bought)return;checking=i.id;sheet();try{await store.call('check',{id:i.id});await store.refresh()}catch{toast("Couldn't check just now. Showing the last price.")}checking=null;if(viewing)sheet()}
 function sheet(){const i=items.find(x=>x.id===viewing);if(!i)return $('view').close()
  const h=(Array.isArray(i.history)?i.history:[]).filter(x=>num(x.p)).slice(-8),mx=Math.max(...h.map(x=>x.p),1),u=/^https:\/\//.test(i.url||'')?i.url:'',d=!i.bought&&drop(i)
- $('sheet').innerHTML=`<div><small class="soft">${esc(i.shop||'')}${i.board?', '+esc(i.board):''}</small><h2>${esc(i.name)}</h2></div>${pic(i)}<p class="foot">${num(i.price)?`<span class="price ${d?'low':''}">${esc(gbp(i.price))}</span>`:'<span>Price not checked yet</span>'}${d?`<s>${esc(gbp(from(i)))}</s><span class="drop">${esc(gbp(d))} off</span>`:''}</p>${status(i)||i.size?`<p>${esc(status(i)||'Your size: '+i.size)}</p>`:''}${u?`<a class="shop" href="${esc(u)}" target="_blank" rel="noopener">See it at ${esc(i.shop||'the shop')}</a>`:''}${h.length?`<div><h3 style="margin-bottom:10px">Price history</h3><ul class="hist">${h.map(x=>`<li><span>${esc(day(x.d))}</span><i style="width:${Math.max(3,x.p/mx*100)}%"></i><b>${esc(gbp(x.p))}</b></li>`).join('')}</ul></div>`:''}${!i.bought&&live().some(c=>c.shop===i.shop)?`<h3>Codes to try</h3>${live().filter(c=>c.shop===i.shop).map(codeTag).join('')}`:''}<p class="soft">${i.checkNote?esc(i.checkNote)+' ':''}${i.checkedAt?'Last checked '+esc(day(i.checkedAt))+'.':u?'Waiting for its first price check.':'Add a shop link to get price checks.'}</p><div class="acts">${i.bought?'<button data-act="unbuy">Move back to wishlist</button>':'<button class="main" data-act="buy">I bought it</button><button data-act="edit">Edit</button>'}<button data-act="del">Remove</button></div><button class="plain" data-act="close">Close</button>`}
+ $('sheet').innerHTML=`<div><small class="soft">${esc(i.shop||'')}${i.board?', '+esc(i.board):''}</small><h2>${esc(i.name)}</h2></div>${pic(i)}<div><p class="soft">${i.bought?'Last price':'Current price'}</p><p class="foot">${num(i.price)?`<span class="price ${d?'low':''}">${esc(gbp(i.price))}</span>`:'<span>Price not checked yet</span>'}${d?`<s>${esc(gbp(from(i)))}</s><span class="drop">${esc(gbp(d))} off</span>`:''}</p>${i.bought?'':`<p class="soft" role="status">${checking===i.id?'Checking the shop now…':esc([fresh(i),i.checkNote].filter(Boolean).join('. '))}</p>`}${!i.bought&&!num(i.price)&&i.checkNote?'<button class="main" data-act="edit" style="margin-top:8px">Add the price</button> ':''}${u&&!i.bought?`<button data-act="check" ${checking===i.id?'disabled':''} style="margin-top:8px">Check price now</button>`:''}</div>${!i.bought&&lowest(i)?'<span class="lowest">Lowest price since you saved it</span>':''}${status(i)||i.size?`<p>${esc(status(i)||'Your size: '+i.size)}</p>`:''}${u?`<a class="shop" href="${esc(u)}" target="_blank" rel="noopener">See it at ${esc(i.shop||'the shop')}</a>`:''}${h.length?`<div><h3 style="margin-bottom:10px">Price history</h3><ul class="hist">${h.map(x=>`<li><span>${esc(day(x.d))}</span><i class="${x.p===Math.min(...h.map(y=>y.p))&&x.p<mx?'min':''}" style="width:${Math.max(3,x.p/mx*100)}%"></i><b>${esc(gbp(x.p))}</b></li>`).join('')}</ul></div>`:''}${!i.bought&&live().some(c=>c.shop===i.shop)?`<h3>Codes to try</h3>${live().filter(c=>c.shop===i.shop).map(codeTag).join('')}`:''}${!i.bought&&Array.isArray(i.sizes)&&i.sizes.length?`<div><h3>Your size or shade</h3><p class="soft">Tap one to hear when it is back in stock.</p><div class="sizes">${i.sizes.map(z=>`<button data-size="${esc(z)}" aria-pressed="${z===i.size}">${esc(z)}</button>`).join('')}</div></div>`:''}${u||i.bought?'':'<p class="soft">Add a shop link to get price checks.</p>'}<div class="acts">${i.bought?'<button data-act="unbuy">Move back to wishlist</button>':'<button class="main" data-act="buy">I bought it</button><button data-act="edit">Edit</button>'}<button data-act="del">Remove</button></div><button class="plain" data-act="close">Close</button>`}
 function toast(t,undo){clearTimeout(tt);$('toast').innerHTML=`<span>${esc(t)}</span>${undo?'<button>Undo</button>':''}`;$('toast').hidden=false;if(undo)$('toast').querySelector('button').onclick=()=>{$('toast').hidden=true;undo()};tt=setTimeout(()=>$('toast').hidden=true,7000)}
 const fail=e=>e?.code==='invalid_argument'?"That didn't save. Close the app and open it again.":e?.code==='quota_exceeded'?'The list is full. Remove a few things first.':"That didn't save. Check your connection and try again."
 async function write(fn){if(busy)return false;busy=true;try{await fn();return true}catch(e){toast(fail(e));return false}finally{busy=false}}
 const ref=id=>db.doc('items/'+id),strip=({id,...r})=>JSON.parse(JSON.stringify(r))
-function openEdit(i){look++;seen=null;$('found').hidden=true;editing=i?.id||null;$('et').textContent=i?'Edit item':'Save something';$('url').value=i?.url||'';$('name').value=i?.name||'';$('price').value=num(i?.price)?i.price.toFixed(2):'';$('size').value=i?.size||'';$('board').value=i?.board||(BASE.includes(board)?board:'');const k=$('wait').querySelector('[value=keep]');k.hidden=!i?.waitUntil;$('wait').value=i?.waitUntil?'keep':'0';$('err').hidden=true;$('edit').showModal();$(i?'name':'url').focus()}
-let seen=null,look=0
-$('url').addEventListener('input',async()=>{const h=link($('url').value),n=++look;seen=null;$('found').hidden=true;if(!h)return;const g=guess(h);if(!$('name').value)$('name').value=g.name;if(!$('board').value)$('board').value=g.board
- $('found').hidden=false;$('found').textContent='Looking up the price…'
- let r;try{r=await store.call('preview',{url:h})}catch{r={note:"Couldn't look it up just now. You can still save it."}}
- if(n!==look||!$('edit').open)return
- if(r.found){seen={url:h,image:r.found.image};if($('name').value===g.name)$('name').value=r.found.name;if(!$('price').value)$('price').value=r.found.price.toFixed(2)}
- $('found').textContent=r.found?`Found it at ${gbp(r.found.price)}.`:r.note+' Type the price in yourself.'})
+// Adding needs only a link. The full form is for editing, or for things with no link.
+function openEdit(i,byHand){editing=i?.id||null;const full=!!i||!!byHand;$('et').textContent=i?'Edit item':'Save something';$('fields').hidden=!full;$('hand').hidden=full;$('hint').hidden=full;$('url').value=i?.url||'';$('name').value=i?.name||'';$('price').value=num(i?.price)?i.price.toFixed(2):'';$('size').value=i?.size||'';$('board').value=i?.board||'';const k=$('wait').querySelector('[value=keep]');k.hidden=!i?.waitUntil;$('wait').value=i?.waitUntil?'keep':'0';$('err').hidden=true;if(!$('edit').open)$('edit').showModal();$(full?'name':'url').focus()}
+$('hand').onclick=()=>{const u=$('url').value;openEdit(null,true);$('url').value=u}
+/** Saves from the link alone, then fills in the name, price and photo from the shop. */
+async function addLink(url){
+ const same=items.find(i=>!i.bought&&i.url===url);if(same){$('edit').close();viewing=same.id;sheet();$('view').showModal();return toast('This one is already on your list')}
+ const g=guess(url),d=db.collection('items').doc();$('save').disabled=$('paste').disabled=true;busyIds.add(d.id)
+ const ok=await write(()=>d.set({name:g.name||`Something from ${g.shop}`,autoName:true,url,shop:g.shop,board:g.board,size:'',waitUntil:null,addedAt:new Date().toISOString()}));$('save').disabled=$('paste').disabled=false
+ if(!ok){busyIds.delete(d.id);$('err').textContent="That didn't save. The link is still here, so try again.";$('err').hidden=false;return}
+ $('edit').close();if(board!=='All'&&board!==g.board){board='All';keep('wlBoard',board);draw()}
+ try{await store.call('check',{id:d.id})}catch{}
+ busyIds.delete(d.id);await store.poll();draw();swing(d.id)
+ const i=items.find(x=>x.id===d.id);if(i)toast(num(i.price)?`Saved at ${gbp(i.price)}`:`Saved. ${i.shop} didn't show a price, so tap it to add one.`)
+}
 $('f').addEventListener('submit',async e=>{e.preventDefault();const bad=(t,x)=>{$('err').textContent=t;$('err').hidden=false;$(x).focus()}
  const raw=$('url').value.trim(),url=raw?link(raw):'';if(raw&&!url)return bad("That link doesn't look right. Copy it from the shop's page again.",'url')
+ if($('fields').hidden){$('err').hidden=true;return url?addLink(url):bad('Paste the link to the thing you like.','url')}
  const name=$('name').value.trim();if(!name)return bad('Give it a name so you can spot it later.','name')
  const ps=$('price').value.trim(),p=ps?money(ps):null;if(Number.isNaN(p))return bad('Write the price as a number, like 48.00.','price')
  const old=items.find(x=>x.id===editing),now=new Date().toISOString(),w=$('wait').value
- const o={name,url,shop:url?guess(url).shop:old?.shop||'',board:$('board').value.trim(),size:$('size').value.trim(),waitUntil:w==='keep'?old?.waitUntil||null:+w?new Date(Date.now()+w*864e5).toISOString():null}
+ const o={name,autoName:false,url,shop:url?guess(url).shop:old?.shop||'',board:$('board').value.trim(),size:$('size').value.trim(),waitUntil:w==='keep'?old?.waitUntil||null:+w?new Date(Date.now()+w*864e5).toISOString():null}
  if(!old||p!==old.price){o.price=p;if(p!=null){o.history=[...(old?.history||[]),{d:now,p}].slice(-90);if(!num(old?.savedPrice))o.savedPrice=p}}
  if(old&&url!==old.url)Object.assign(o,{checkedAt:null,checkNote:null,stock:null,sizeStock:null,nudge:null,was:null,savedPrice:p,history:p!=null?[{d:now,p}]:[]});else if(old&&o.size!==old.size)o.sizeStock=null
- if(seen?.url===url)o.image=seen.image;else if(old&&url!==old.url)o.image=null
+ if(old&&url!==old.url)Object.assign(o,{image:null,sizes:[]})
  const target=old?ref(old.id):db.collection('items').doc()
  $('save').disabled=true
  const ok=await write(()=>old?target.update(o):target.set({...o,addedAt:now}));$('save').disabled=false
  if(ok){$('edit').close();toast(old?'Changes saved':'Saved to your wishlist');if(url)store.call('check',{id:target.id}).then(()=>store.poll(),()=>{})}else bad("That didn't save. Your details are still here, so try again.",'save')})
+if(navigator.clipboard?.readText)$('paste').hidden=false
+$('paste').onclick=async()=>{try{$('url').value=(await navigator.clipboard.readText()).trim();if($('fields').hidden&&link($('url').value))$('f').requestSubmit()}catch{$('url').focus()}}
 $('cancel').onclick=()=>$('edit').close();$('mcancel').onclick=()=>$('money').close();$('add').onclick=()=>openEdit()
 $('budget').onclick=()=>{$('limit').value=num(limit)?limit:'';$('merr').hidden=true;$('money').showModal()}
 $('mf').addEventListener('submit',async e=>{e.preventDefault();const s=$('limit').value.trim(),v=s?money(s):null;if(Number.isNaN(v)){$('merr').textContent='Write the amount as a number, like 150.';$('merr').hidden=false;return}if(await write(()=>db.doc('settings/main').set({limit:v})))$('money').close()})
 $('sort').onchange=()=>{sort=$('sort').value;keep('wlSort',sort);draw()}
-document.querySelector('main').addEventListener('click',e=>{codeClick(e);const b=e.target.closest('[data-board]'),v=e.target.closest('[data-view]'),c=e.target.closest('[data-clear]');if(v){viewing=v.dataset.view;sheet();$('view').showModal()}if(b){board=b.dataset.board;keep('wlBoard',board);draw()}if(c)write(()=>ref(c.dataset.clear).update({[c.dataset.k]:null}))})
-$('sheet').addEventListener('click',async e=>{codeClick(e);const a=e.target.closest('[data-act]')?.dataset.act,i=items.find(x=>x.id===viewing);if(!a)return;if(a==='close')return $('view').close();if(!i)return
+document.querySelector('main').addEventListener('click',e=>{codeClick(e);const b=e.target.closest('[data-board]'),v=e.target.closest('[data-view]'),c=e.target.closest('[data-clear]');if(v){viewing=v.dataset.view;sheet();$('view').showModal();const i=items.find(x=>x.id===viewing);if(i&&!busyIds.has(i.id)&&!i.checkNote&&!(Date.now()-Date.parse(i.checkedAt)<36e5))recheck(i)}if(b){board=b.dataset.board;keep('wlBoard',board);draw()}if(c)write(()=>ref(c.dataset.clear).update({[c.dataset.k]:null}))})
+$('sheet').addEventListener('click',async e=>{codeClick(e);const z=e.target.closest('[data-size]')?.dataset.size;if(z!=null){const it=items.find(x=>x.id===viewing);if(it&&await write(()=>ref(it.id).update({size:it.size===z?'':z,sizeStock:null})))recheck(items.find(x=>x.id===viewing));return}const a=e.target.closest('[data-act]')?.dataset.act,i=items.find(x=>x.id===viewing);if(!a)return;if(a==='close')return $('view').close();if(!i)return
+ if(a==='check')return recheck(i)
  if(a==='edit'){$('view').close();return openEdit(i)}
  if(a==='buy'&&await write(()=>ref(i.id).update({bought:{at:new Date().toISOString(),price:num(i.price)?i.price:null}}))){$('view').close();toast(num(i.price)?`${gbp(i.price)} added to this month`:'Marked as bought. It had no price, so the budget has not changed.',()=>write(()=>ref(i.id).update({bought:null})))}
  if(a==='unbuy'&&await write(()=>ref(i.id).update({bought:null})))$('view').close()

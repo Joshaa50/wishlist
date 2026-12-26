@@ -9,7 +9,7 @@ const group = { '@type': 'ProductGroup', name: 'Leggings &amp; Co | Sand', image
   { '@type': 'Product', size: 'S - Regular', offers: offer('24', 'OutOfStock') } ] }
 
 test('reads a product group and the wanted size', () => {
-  assert.deepEqual(parseProduct(page(group), 'S'), { name: 'Leggings & Co, Sand', price: 24, image: 'https://x.com/a.jpg', stock: 'in', sizeStock: 'out' })
+  assert.deepEqual(parseProduct(page(group), 'S'), { name: 'Leggings & Co, Sand', price: 24, image: 'https://x.com/a.jpg', stock: 'in', sizeStock: 'out', sizes: ['XS - Regular', 'S - Regular'] })
   assert.equal(parseProduct(page(group)).sizeStock, null)
 })
 test('reads a single product inside a graph', () => {

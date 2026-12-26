@@ -59,6 +59,7 @@ export function parseProduct(html, size = '') {
     image: image ?? null,
     stock: stockOf(offers),
     sizeStock: mine.length ? stockOf(mine) : null,
+    sizes: variants.length > 1 ? [...new Set(variants.map((v) => decode(v.size ?? v.color)).filter((s) => s && s.length <= 40))].slice(0, 30) : [],
   }
 }
 

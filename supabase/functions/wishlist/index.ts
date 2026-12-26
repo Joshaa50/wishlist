@@ -53,7 +53,8 @@ async function check(id: string) {
   try { res = await readShop(item.url, item.size ?? '') } catch { res = { note: "The shop's page didn't load last time." } }
   if (!res.found) { await patchItem(id, { checkNote: res.note }); return null }
   const f = res.found, news = newsFor(item, f), history = Array.isArray(item.history) ? item.history : []
-  const patch: Record<string, unknown> = { price: f.price, stock: f.stock, sizeStock: f.sizeStock, image: f.image ?? item.image ?? null, checkedAt: now(), checkNote: null }
+  const patch: Record<string, unknown> = { price: f.price, stock: f.stock, sizeStock: f.sizeStock, image: f.image ?? item.image ?? null, sizes: f.sizes, checkedAt: now(), checkNote: null }
+  if (item.autoName && f.name) Object.assign(patch, { name: f.name, autoName: false })
   if (typeof item.savedPrice !== 'number') patch.savedPrice = f.price
   if (item.price !== f.price || !history.length) patch.history = [...history, { d: now(), p: f.price }].slice(-90)
   if (news) patch.nudge = { ...news, at: now() }
