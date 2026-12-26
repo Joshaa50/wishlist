@@ -1,18 +1,14 @@
-import { store } from './store.js'
+import { API, store } from './store.js'
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),num=v=>typeof v==='number'&&isFinite(v)
 const gbp=n=>num(n)?new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(n):''
 const day=t=>{const d=new Date(t);return isNaN(d)?'':d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})}
-const BASE=['Gym kit','Skincare','Outfits'],SHOPS={spacenk:['Space NK','Skincare'],zara:['Zara','Outfits'],oneractive:['Oner Active','Gym kit'],gymshark:['Gymshark','Gym kit'],swtactive:['SWT Active','Gym kit'],lululemon:['Lululemon','Gym kit'],sweatybetty:['Sweaty Betty','Gym kit'],asos:['ASOS','Outfits'],boots:['Boots','Skincare'],hm:['H&M','Outfits'],sephora:['Sephora','Skincare']}
+const BASE=['Gym kit','Skincare','Outfits']
 const db=store;let codes=[],items=[],limit=null,board='All',sort='drop',editing=null,viewing=null,ready=false,tt,busy=false
 try{board=localStorage.wlBoard||'All';sort=localStorage.wlSort||'drop'}catch{}
 $('sort').value=sort;if(!$('sort').value)$('sort').value=sort='drop'
 const keep=(k,v)=>{try{localStorage[k]=v}catch{}}
 const money=s=>{const v=String(s).replace(/[£,\s]/g,'');return /^\d+(\.\d{1,2})?$/.test(v)?+v:NaN}
 const link=s=>{const m=String(s).match(/https?:\/\/\S+/i);try{const u=new URL(m?m[0]:/^[\w-]+(\.[\w-]+)+\//.test(s.trim())?'https://'+s.trim():'');u.protocol='https:';return u.href}catch{return''}}
-function guess(href){const u=new URL(href),h=u.hostname.replace(/^www\d?\./,'').split('.'),k=h.find(x=>SHOPS[x]);const base=h.length>2&&h[0].length<=3?h[1]:h[0]
- let bits=u.pathname.split('/').filter(Boolean).map(x=>{try{return decodeURIComponent(x)}catch{return x}}),i=bits.indexOf('products'),s=i>=0?bits[i+1]:bits.filter(x=>/[a-z]+-[a-z]+/i.test(x)).pop()
- s=(s||'').replace(/\.html?$/,'').replace(/-(p\d{6,}|M?UK\d{6,}|\d{6,})$/i,'').replace(/-(ss|aw)\d\d$/i,'').replace(/[-_]+/g,' ').trim()
- return{shop:k?SHOPS[k][0]:base[0].toUpperCase()+base.slice(1),board:k?SHOPS[k][1]:'',name:s&&s[0].toUpperCase()+s.slice(1)}}
 const from=i=>num(i.savedPrice)?i.savedPrice:num(i.was)?i.was:null
 const drop=i=>num(i.price)&&from(i)!=null?Math.max(0,from(i)-i.price):0
 // The full price: the shop's own, or the price when it was saved if that was higher.
@@ -94,14 +90,16 @@ function openEdit(i,byHand){editing=i?.id||null;const full=!!i||!!byHand;$('et')
 $('hand').onclick=()=>{const u=$('url').value;openEdit(null,true);$('url').value=u}
 /** Saves from the link alone, then fills in the name, price and photo from the shop. */
 async function addLink(url){
- const same=items.find(i=>!i.bought&&i.url===url);if(same){$('edit').close();viewing=same.id;sheet();$('view').showModal();return toast('This one is already on your list')}
- const g=guess(url),d=db.collection('items').doc();$('save').disabled=$('paste').disabled=true;busyIds.add(d.id)
- const ok=await write(()=>d.set({name:g.name||`Something from ${g.shop}`,autoName:true,url,shop:g.shop,board:g.board,size:'',waitUntil:null,addedAt:new Date().toISOString()}));$('save').disabled=$('paste').disabled=false
- if(!ok){busyIds.delete(d.id);$('err').textContent="That didn't save. The link is still here, so try again.";$('err').hidden=false;return}
- $('edit').close();if(board!=='All'&&board!==g.board){board='All';keep('wlBoard',board);draw()}
- try{await store.call('check',{id:d.id})}catch{}
- busyIds.delete(d.id);await store.poll();draw();swing(d.id)
- const i=items.find(x=>x.id===d.id);if(i)toast(num(i.price)?`Saved at ${gbp(i.price)}`:`Saved. ${i.shop} didn't show a price, so tap it to add one.`)
+ $('save').disabled=$('paste').disabled=true;toast('Saving it…');let r
+ const ok=await write(async()=>{r=await store.call('add',{link:url})});$('save').disabled=$('paste').disabled=false
+ if(!ok){if(!$('edit').open)openEdit();$('url').value=url;$('err').textContent="That didn't save. The link is still here, so try again.";$('err').hidden=false;return}
+ $('edit').close();if(!r.existing)busyIds.add(r.id);await store.poll()
+ const got=()=>items.find(x=>x.id===r.id)
+ if(r.existing){if(got()){viewing=r.id;sheet();if(!$('view').open)$('view').showModal()}return toast('This one is already on your list')}
+ if(board!=='All'&&board!==got()?.board){board='All';keep('wlBoard',board)}draw()
+ try{await store.call('check',{id:r.id})}catch{}
+ busyIds.delete(r.id);await store.poll();draw();swing(r.id)
+ const i=got();if(i)toast(num(i.price)?`Saved at ${gbp(i.price)}`:`Saved. ${i.shop} didn't show a price, so tap it to add one.`)
 }
 $('f').addEventListener('submit',async e=>{e.preventDefault();const bad=(t,x)=>{$('err').textContent=t;$('err').hidden=false;$(x).focus()}
  const raw=$('url').value.trim(),url=raw?link(raw):'';if(raw&&!url)return bad("That link doesn't look right. Copy it from the shop's page again.",'url')
@@ -109,7 +107,7 @@ $('f').addEventListener('submit',async e=>{e.preventDefault();const bad=(t,x)=>{
  const name=$('name').value.trim();if(!name)return bad('Give it a name so you can spot it later.','name')
  const ps=$('price').value.trim(),p=ps?money(ps):null;if(Number.isNaN(p))return bad('Write the price as a number, like 48.00.','price')
  const old=items.find(x=>x.id===editing),now=new Date().toISOString(),w=$('wait').value
- const o={name,autoName:false,url,shop:url?guess(url).shop:old?.shop||'',board:$('board').value.trim(),size:$('size').value.trim(),waitUntil:w==='keep'?old?.waitUntil||null:+w?new Date(Date.now()+w*864e5).toISOString():null}
+ const o={name,autoName:false,url,shop:url===(old?.url||'')?old?.shop||'':'',board:$('board').value.trim(),size:$('size').value.trim(),waitUntil:w==='keep'?old?.waitUntil||null:+w?new Date(Date.now()+w*864e5).toISOString():null}
  if(!old||p!==old.price){o.price=p;if(p!=null){o.history=[...(old?.history||[]),{d:now,p}].slice(-90);if(!num(old?.savedPrice))o.savedPrice=p}}
  if(old&&url!==old.url)Object.assign(o,{checkedAt:null,checkNote:null,stock:null,sizeStock:null,nudge:null,was:null,savedPrice:p,history:p!=null?[{d:now,p}]:[]});else if(old&&o.size!==old.size)o.sizeStock=null
  if(old&&url!==old.url)Object.assign(o,{image:null,sizes:[]})
@@ -134,6 +132,13 @@ $('view').addEventListener('close',()=>viewing=null)
 $('gate').addEventListener('submit',async e=>{e.preventDefault();store.setCode($('code').value);$('gerr').hidden=true
  try{await store.refresh()}catch(x){store.setCode('');$('gerr').textContent=x.code==='code'?"That code isn't right. Check it and try again.":"Can't reach your list right now. Check your connection and try again.";$('gerr').hidden=false;return}
  start()})
+// Sharing: Android puts the installed app in its Share menu and opens it here. An iPhone needs a shortcut, which saves through the backend.
+let shared=null;{const q=new URLSearchParams(location.search);if(q.has('text')||q.has('url')||q.has('title')){shared=link([q.get('url'),q.get('text'),q.get('title')].filter(Boolean).join(' '));history.replaceState(null,'',location.pathname+location.hash)}}
+function takeShared(){if(shared===null)return;const u=shared;shared=null;u?addLink(u):toast("That didn't include a link. Open the item's page and share it from there.")}
+const phone=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)?'iphone':/Android/.test(navigator.userAgent)?'android':''
+$('howto').onclick=()=>{$('edit').close();showPhone(phone||'iphone');$('share').showModal()}
+function showPhone(p){for(const k of ['iphone','android']){$('for-'+k).hidden=k!==p;$('pick-'+k).setAttribute('aria-pressed',k===p)}}
+$('share').addEventListener('click',async e=>{const p=e.target.closest('[data-phone]'),c=e.target.closest('[data-give]');if(p)showPhone(p.dataset.phone);if(c)try{await navigator.clipboard.writeText(c.dataset.give==='code'?store.code():API);c.textContent='Copied';setTimeout(()=>c.textContent='Copy '+c.dataset.give,2500)}catch{toast('Copying is blocked here.')}if(e.target.closest('#shclose'))$('share').close()})
 const gate=()=>{$('app').hidden=$('add').hidden=true;$('gate').hidden=false}
 async function alerts(){
  const can='serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window
@@ -147,8 +152,9 @@ $('aoff').onclick=async()=>{try{const sub=await(await navigator.serviceWorker.re
 let begun=false
 function start(){
  $('gate').hidden=true;$('app').hidden=$('more').hidden=false
- if(begun)return store.poll();begun=true
+ if(begun){takeShared();return store.poll()}begun=true
  store.onChange(s=>{items=s.items;codes=s.codes;limit=s.limit;ready=true;draw()},e=>{if(e.code==='code'){store.setCode('');return gate()}if(!ready){$('state').hidden=false;$('state').textContent="Can't reach your list right now. It will appear when the connection is back."}})
+ takeShared()
 }
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{})
 const given=location.hash.match(/^#code=([\w-]+)$/);if(given){store.setCode(given[1]);history.replaceState(null,'',location.pathname)}

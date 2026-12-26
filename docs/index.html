@@ -46,8 +46,27 @@
 </div>
 <p id="err" role="alert" hidden></p>
 <div class="acts"><button type="button" id="cancel">Cancel</button><button class="main" id="save">Save</button></div>
+<button type="button" class="plain" id="howto">Share straight from a shop instead</button>
 <button type="button" class="plain" id="hand">No link? Add it by hand</button>
 </form></dialog>
+<dialog id="share" aria-labelledby="sht"><div class="sheet"><h2 id="sht">Share straight from a shop</h2>
+<p>Set this up once. After that, tap Share on any item in a shop, choose Wishlist, and it saves.</p>
+<div class="acts"><button data-phone="iphone" id="pick-iphone">iPhone</button><button data-phone="android" id="pick-android">Android</button></div>
+<div id="for-android"><ol class="steps">
+<li>Open this page in Chrome, tap the three dots, then <b>Add to Home screen</b> and <b>Install</b>.</li>
+<li>Open Wishlist from its new icon and enter your code if it asks.</li>
+<li>In a shop, tap <b>Share</b> and choose <b>Wishlist</b>.</li></ol>
+<p class="soft">Added it before and can't see it in the Share menu? Remove the icon and install it again. Your list is safe.</p></div>
+<div id="for-iphone"><ol class="steps">
+<li>Open the <b>Shortcuts</b> app and tap <b>+</b>. Name the shortcut <b>Wishlist</b>.</li>
+<li>Tap the <b>ⓘ</b> and turn on <b>Show in Share Sheet</b>. In the box that says what it receives, choose only <b>URLs</b>.</li>
+<li>Add the action <b>Get Contents of URL</b>. Paste this address into it.<button data-give="address">Copy address</button></li>
+<li>Open that action's options. Set Method to <b>POST</b> and Request Body to <b>JSON</b>.</li>
+<li>Add a <b>Text</b> field. Key: <b>code</b>. Paste your private code as the value.<button data-give="code">Copy code</button></li>
+<li>Add another <b>Text</b> field. Key: <b>link</b>. For the value, choose the variable <b>Shortcut Input</b>.</li>
+<li>Add the action <b>Show Notification</b> and set its text to the variable <b>Contents of URL</b>. Tap <b>Done</b>.</li></ol>
+<p class="soft">In a shop, tap Share and choose Wishlist. The first time, your iPhone asks if it can connect, so tap Allow. Keep this shortcut to yourself, because it holds your code.</p></div>
+<button class="plain" id="shclose">Close</button></div></dialog>
 <dialog id="alerts" aria-labelledby="at"><div class="sheet"><h2 id="at">Phone alerts</h2><p id="ainfo"></p><button class="main" id="aon" hidden>Turn on alerts</button><button id="aoff" hidden>Turn off alerts on this phone</button><button class="plain" id="aclose">Close</button></div></dialog>
 <dialog id="view"><div class="sheet" id="sheet"></div></dialog>
 <dialog id="money" aria-labelledby="mt"><form id="mf" novalidate><h2 id="mt">Monthly budget</h2><label for="limit">Amount per month (£)<input id="limit" inputmode="decimal" autocomplete="off"></label><p class="soft">Things you mark as bought count towards the month you bought them.</p><p id="merr" role="alert" class="drop" hidden></p><div class="acts"><button type="button" id="mcancel">Cancel</button><button class="main">Save</button></div></form></dialog>

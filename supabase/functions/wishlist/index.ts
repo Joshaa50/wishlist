@@ -1,6 +1,6 @@
 import postgres from 'npm:postgres@3.4.5'
 import webpush from 'npm:web-push@3.6.7'
-import { boardFor, newsFor, originalPrice, parseProduct, safeUrl, shopifyUrl } from './parse.js'
+import { boardFor, linkIn, nameFor, newsFor, originalPrice, parseProduct, safeUrl, shopFor, shopifyUrl } from './parse.js'
 
 // Deployed with verify_jwt off: every request must carry the list's private code or the scheduler's secret.
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { max: 2, prepare: false })
@@ -48,7 +48,7 @@ async function readShop(url: string, size: string) {
     if (r.status >= 300 && r.status < 400 && to) { await r.body?.cancel(); next = safeUrl(new URL(to, next).href); continue }
     if (!r.ok) { await r.body?.cancel(); return { note: r.status === 404 || r.status === 410 ? "The shop's page has gone, so it may be discontinued." : "This shop blocks automatic price checks, so have a look on its site." } }
     const html = await r.text(), found = parseProduct(html, size)
-    return found ? { found: { ...found, original: originalPrice(html, next, found.price, await shopifyData(next, html)) } } : { note: "Couldn't find a price on the shop's page." }
+    return found ? { url: next, found: { ...found, original: originalPrice(html, next, found.price, await shopifyData(next, html)) } } : { note: "Couldn't find a price on the shop's page." }
   }
   return { note: "That link can't be checked." }
 }
@@ -61,7 +61,10 @@ async function check(id: string) {
   if (!item?.url || item.bought) return null
   let res
   try { res = await readShop(item.url, item.size ?? '') } catch { res = { note: "The shop's page didn't load last time." } }
-  const sorted = item.board ? {} : { board: boardFor(item.url, res.found?.name ?? item.name) }
+  // A link shared from a shop's app can be a short one that leads to the real page, so keep the real one.
+  const moved = item.autoName && res.found && new URL(res.url).hostname !== new URL(item.url).hostname
+  const url = moved ? res.url : item.url
+  const sorted: Record<string, unknown> = { ...(moved && { url }), ...((moved || !item.shop) && { shop: shopFor(url) }), ...(!item.board && { board: boardFor(url, res.found?.name ?? item.name) }) }
   if (!res.found) { await patchItem(id, { ...sorted, checkNote: res.note }); return null }
   const f = res.found, news = newsFor(item, f), history = Array.isArray(item.history) ? item.history : []
   const patch: Record<string, unknown> = { ...sorted, price: f.price, original: f.original, stock: f.stock, sizeStock: f.sizeStock, image: f.image ?? item.image ?? null, sizes: f.sizes, checkedAt: now(), checkNote: null }
@@ -71,6 +74,26 @@ async function check(id: string) {
   if (news) patch.nudge = { ...news, at: now() }
   await patchItem(id, patch)
   return news
+}
+
+/** Saves an item from its link. One that is already on the list is left as it is. */
+async function add(link: string) {
+  const same = (await sql`select id from wl_items where data->>'url' = ${link} and data->>'bought' is null limit 1`)[0]
+  if (same) return { id: same.id, existing: true }
+  const id = crypto.randomUUID(), name = nameFor(link)
+  const item = { name, autoName: true, url: link, shop: shopFor(link), board: boardFor(link, name), size: '', waitUntil: null, addedAt: now() }
+  await sql`insert into wl_items (id, data) values (${id}, ${sql.json(item)})`
+  return { id, existing: false }
+}
+
+/** For the iPhone shortcut: saves the shared link, reads the shop, and answers in words to show on the phone. */
+async function share(link: string | null) {
+  if (!link) return "That didn't include a link to an item. Open the item's page and share it from there."
+  const { id, existing } = await add(link)
+  if (!existing) await check(id)
+  const item = (await sql`select data from wl_items where id = ${id}`)[0]?.data
+  if (existing) return `${item.name} is already on your wishlist`
+  return typeof item.price === 'number' ? `Saved ${item.name} at £${item.price.toFixed(2)}` : `Saved ${item.name}. ${item.shop} didn't show a price, so add it in the wishlist.`
 }
 
 async function daily() {
@@ -101,8 +124,10 @@ Deno.serve(async (req) => {
       if (!s || s !== (await config('cron_secret'))) return reply({ error: 'code' }, 401)
       return reply(await daily())
     }
-    const code = (req.headers.get('x-wishlist-code') ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
-    if (!code || (await sha(code)) !== (await config('access_hash'))) return reply({ error: 'code' }, 401)
+    // The shortcut sends the code with the link, because that takes fewer steps to set up than a header.
+    const code = String(req.headers.get('x-wishlist-code') ?? body.code ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
+    if (!code || (await sha(code)) !== (await config('access_hash'))) return body.code ? new Response("The wishlist code in this shortcut isn't right.", { status: 401 }) : reply({ error: 'code' }, 401)
+    if (body.code) return new Response(await share(linkIn(body.link)), { headers: { 'content-type': 'text/plain; charset=utf-8' } })
     const id = String(body.id ?? '')
     const table = TABLES[body.col]
     if (['put', 'patch', 'delete'].includes(body.action) && body.col !== 'settings' && (!table || !/^[\w-]{1,80}$/.test(id))) return reply({ error: 'request' }, 400)
@@ -125,6 +150,10 @@ Deno.serve(async (req) => {
         return reply({ ok: true })
       case 'preview': {
         try { return reply(await readShop(String(body.url), String(body.size ?? ''))) } catch { return reply({ note: "The shop's page didn't load." }) }
+      }
+      case 'add': {
+        const link = linkIn(body.link)
+        return link ? reply(await add(link)) : reply({ error: 'request' }, 400)
       }
       case 'check':
         await check(id)

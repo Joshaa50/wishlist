@@ -105,6 +105,34 @@ export function boardFor(url, text = '') {
   return (shop ?? WORD_BOARD.find(([re]) => re.test(words)))?.[1] ?? ''
 }
 
+const SHOP_NAME = { spacenk: 'Space NK', oneractive: 'Oner Active', swtactive: 'SWT Active', sweatybetty: 'Sweaty Betty', asos: 'ASOS', hm: 'H&M' }
+/** The shop's name, from its web address. */
+export function shopFor(url) {
+  const host = new URL(url).hostname.replace(/^www\d?\./, '').split('.')
+  const known = host.find((h) => SHOP_NAME[h])
+  const base = host.length > 2 && host[0].length <= 3 ? host[1] : host[0]
+  return known ? SHOP_NAME[known] : base[0].toUpperCase() + base.slice(1)
+}
+
+/** A first name for an item, from its link. The shop's own name replaces it when the page can be read. */
+export function nameFor(url) {
+  const bits = new URL(url).pathname.split('/').filter(Boolean).map((x) => { try { return decodeURIComponent(x) } catch { return x } })
+  const at = bits.indexOf('products')
+  const slug = (at >= 0 ? bits[at + 1] : bits.filter((x) => /[a-z]+-[a-z]+/i.test(x)).pop()) ?? ''
+  const name = slug.replace(/\.html?$/, '').replace(/-(p\d{6,}|M?UK\d{6,}|\d{6,})$/i, '').replace(/-(ss|aw)\d\d$/i, '').replace(/[-_]+/g, ' ').trim()
+  return name ? name[0].toUpperCase() + name.slice(1) : `Something from ${shopFor(url)}`
+}
+
+/** Finds the link in whatever a phone shares, such as "Look at this! https://…", and drops tracking codes. */
+export function linkIn(text) {
+  const found = String(text ?? '').match(/https?:\/\/[^\s"'<>]+/i)?.[0].replace(/[).,!]+$/, '').replace(/^http:/i, 'https:')
+  const safe = found && safeUrl(found)
+  if (!safe) return null
+  const u = new URL(safe)
+  for (const k of [...u.searchParams.keys()]) if (/^(utm_|pr_|gclid|fbclid|srsltid|igsh|_pos|_sid|_ss|_psq)/i.test(k)) u.searchParams.delete(k)
+  return u.href
+}
+
 /** What to tell someone after a check, or null if nothing changed for the better. */
 export function newsFor(item, next) {
   const gbp = (n) => '£' + n.toFixed(2)

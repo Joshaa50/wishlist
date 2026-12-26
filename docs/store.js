@@ -41,6 +41,7 @@ export const store = {
   doc,
   collection: (name) => ({ doc: (id = crypto.randomUUID()) => doc(name + '/' + id) }),
   hasCode: () => !!code,
+  code: () => code,
   setCode(c) { code = c.trim(); last = null; keep('wlCode', code) },
   onChange(next, error) {
     changed = next

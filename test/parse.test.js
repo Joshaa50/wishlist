@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { boardFor, newsFor, originalPrice, parseProduct, safeUrl, shopifyUrl, sizeMatches } from '../supabase/functions/wishlist/parse.js'
+import { boardFor, linkIn, nameFor, newsFor, originalPrice, parseProduct, safeUrl, shopFor, shopifyUrl, sizeMatches } from '../supabase/functions/wishlist/parse.js'
 
 const page = (o) => `<html><script type="application/ld+json">${JSON.stringify(o)}</script></html>`
 const offer = (price, stock, cur = 'GBP') => ({ '@type': 'Offer', price, priceCurrency: cur, availability: `https://schema.org/${stock}` })
@@ -49,6 +49,19 @@ test('sorts items into boards by shop, then by name', () => {
   assert.equal(boardFor('https://www.next.co.uk/a', 'High waist leggings'), 'Gym kit')
   assert.equal(boardFor('https://www.next.co.uk/a', 'Linen midi dress'), 'Outfits')
   assert.equal(boardFor('https://www.schmidt.com/a', 'Vase'), '')
+})
+test('finds the link in shared text', () => {
+  assert.equal(linkIn('Look at this! https://www.zara.com/uk/en/dress-p02233790.html?utm_source=app&v1=5.'), 'https://www.zara.com/uk/en/dress-p02233790.html?v1=5')
+  assert.equal(linkIn('http://shop.com/products/a'), 'https://shop.com/products/a')
+  for (const t of ['', null, 'no link', 'https://localhost/x']) assert.equal(linkIn(t), null)
+})
+test('names the shop and the item from the link', () => {
+  assert.equal(shopFor('https://swtactive.com/en-gb/products/a'), 'SWT Active')
+  assert.equal(shopFor('https://uk.gymshark.com/products/a'), 'Gymshark')
+  assert.equal(shopFor('https://www2.hm.com/x'), 'H&M')
+  assert.equal(nameFor('https://uk.gymshark.com/products/seamless-leggings-black-aw23'), 'Seamless leggings black')
+  assert.equal(nameFor('https://www.zara.com/uk/en/striped-midi-dress-p02233790.html'), 'Striped midi dress')
+  assert.equal(nameFor('https://www.zara.com/share/1'), 'Something from Zara')
 })
 test('refuses private addresses', () => {
   for (const u of ['http://shop.com/', 'https://localhost/', 'https://127.0.0.1/', 'https://10.0.0.1/', 'https://db.internal/', 'https://a.com:8080/', 'x']) assert.equal(safeUrl(u), null)
