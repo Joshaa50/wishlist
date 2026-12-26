@@ -1,0 +1,133 @@
+import postgres from 'npm:postgres@3.4.5'
+import webpush from 'npm:web-push@3.6.7'
+import { newsFor, parseProduct, safeUrl } from './parse.js'
+
+// Deployed with verify_jwt off: every request must carry the list's private code or the scheduler's secret.
+const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { max: 2, prepare: false })
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type, x-wishlist-code', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
+const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'content-type': 'application/json' } })
+const now = () => new Date().toISOString()
+
+const config = async (key: string) => (await sql`select value from wl_config where key = ${key}`)[0]?.value
+const sha = async (s: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('')
+
+async function vapid() {
+  if (!(await config('vapid'))) await sql`insert into wl_config values ('vapid', ${sql.json(webpush.generateVAPIDKeys())}) on conflict do nothing`
+  return await config('vapid')
+}
+
+async function push(text: string) {
+  const subs = await sql`select endpoint, sub from wl_subs`
+  if (!subs.length) return
+  const k = await vapid()
+  webpush.setVapidDetails('https://github.com', k.publicKey, k.privateKey)
+  await Promise.all(subs.map(async (s) => {
+    try { await webpush.sendNotification(s.sub, JSON.stringify({ title: 'Wishlist', body: text })) } catch (e) {
+      const status = (e as { statusCode?: number }).statusCode
+      if (status === 404 || status === 410) await sql`delete from wl_subs where endpoint = ${s.endpoint}`
+      else console.error('push failed', status)
+    }
+  }))
+}
+
+async function readShop(url: string, size: string) {
+  let next = safeUrl(url)
+  for (let hop = 0; next && hop < 5; hop++) {
+    const r = await fetch(next, { redirect: 'manual', signal: AbortSignal.timeout(20000), headers: { accept: 'text/html', 'accept-language': 'en-GB', 'user-agent': 'WishlistPriceCheck/1.0' } })
+    const to = r.headers.get('location')
+    if (r.status >= 300 && r.status < 400 && to) { await r.body?.cancel(); next = safeUrl(new URL(to, next).href); continue }
+    if (!r.ok) { await r.body?.cancel(); return { note: r.status === 404 || r.status === 410 ? "The shop's page has gone, so it may be discontinued." : "This shop blocks automatic price checks, so have a look on its site." } }
+    const found = parseProduct(await r.text(), size)
+    return found ? { found } : { note: "Couldn't find a price on the shop's page." }
+  }
+  return { note: "That link can't be checked." }
+}
+
+const patchItem = (id: string, patch: Record<string, unknown>) => sql`update wl_items set data = data || ${sql.json(patch as never)}, updated_at = now() where id = ${id}`
+
+/** Checks one saved item and returns its news, if any. */
+async function check(id: string) {
+  const item = (await sql`select data from wl_items where id = ${id}`)[0]?.data
+  if (!item?.url || item.bought) return null
+  let res
+  try { res = await readShop(item.url, item.size ?? '') } catch { res = { note: "The shop's page didn't load last time." } }
+  if (!res.found) { await patchItem(id, { checkNote: res.note }); return null }
+  const f = res.found, news = newsFor(item, f), history = Array.isArray(item.history) ? item.history : []
+  const patch: Record<string, unknown> = { price: f.price, stock: f.stock, sizeStock: f.sizeStock, image: f.image ?? item.image ?? null, checkedAt: now(), checkNote: null }
+  if (typeof item.savedPrice !== 'number') patch.savedPrice = f.price
+  if (item.price !== f.price || !history.length) patch.history = [...history, { d: now(), p: f.price }].slice(-90)
+  if (news) patch.nudge = { ...news, at: now() }
+  await patchItem(id, patch)
+  return news
+}
+
+async function daily() {
+  const items = await sql`select id, data from wl_items where data->>'bought' is null`
+  let checked = 0
+  for (const { id, data } of items) {
+    const news = await check(id)
+    checked++
+    if (news) await push(news.text)
+    if (data.waitUntil && Date.parse(data.waitUntil) <= Date.now() && data.waitNotified !== data.waitUntil) {
+      await patchItem(id, { waitNotified: data.waitUntil })
+      await push(`You waited it out. Still want ${data.name}?`)
+    }
+  }
+  for (const c of await sql`update wl_codes set notified = true where not notified and data->>'dead' is distinct from 'true' returning data`) await push(`New ${c.data.shop} code to try: ${c.data.code}${c.data.deal ? ', ' + c.data.deal : ''}`)
+  return { checked }
+}
+
+const TABLES: Record<string, string> = { items: 'wl_items', codes: 'wl_codes' }
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response(null, { headers: CORS })
+  if (req.method !== 'POST') return reply({ error: 'method' }, 405)
+  try {
+    const body = await req.json()
+    if (body.action === 'daily') {
+      const s = req.headers.get('x-cron-secret')
+      if (!s || s !== (await config('cron_secret'))) return reply({ error: 'code' }, 401)
+      return reply(await daily())
+    }
+    const code = (req.headers.get('x-wishlist-code') ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
+    if (!code || (await sha(code)) !== (await config('access_hash'))) return reply({ error: 'code' }, 401)
+    const id = String(body.id ?? '')
+    const table = TABLES[body.col]
+    if (['put', 'patch', 'delete'].includes(body.action) && body.col !== 'settings' && (!table || !/^[\w-]{1,80}$/.test(id))) return reply({ error: 'request' }, 400)
+    if (JSON.stringify(body.data ?? {}).length > 40000) return reply({ error: 'request' }, 400)
+    switch (body.action) {
+      case 'state':
+        return reply({ items: await sql`select id, data from wl_items`, codes: await sql`select id, data from wl_codes`, limit: (await config('settings'))?.limit ?? null, vapid: (await vapid()).publicKey })
+      case 'put':
+        if (body.col === 'settings') await sql`insert into wl_config values ('settings', ${sql.json({ limit: typeof body.data?.limit === 'number' ? body.data.limit : null })}) on conflict (key) do update set value = excluded.value`
+        else if (body.col === 'items') await sql`insert into wl_items (id, data) values (${id}, ${sql.json(body.data)}) on conflict (id) do update set data = excluded.data, updated_at = now()`
+        else return reply({ error: 'request' }, 400)
+        return reply({ ok: true })
+      case 'patch':
+        if (!table) return reply({ error: 'request' }, 400)
+        await sql`update ${sql(table)} set data = data || ${sql.json(body.data)} where id = ${id}`
+        return reply({ ok: true })
+      case 'delete':
+        if (body.col !== 'items') return reply({ error: 'request' }, 400)
+        await sql`delete from wl_items where id = ${id}`
+        return reply({ ok: true })
+      case 'preview': {
+        try { return reply(await readShop(String(body.url), String(body.size ?? ''))) } catch { return reply({ note: "The shop's page didn't load." }) }
+      }
+      case 'check':
+        await check(id)
+        return reply({ ok: true })
+      case 'subscribe':
+        if (!safeUrl(body.sub?.endpoint)) return reply({ error: 'request' }, 400)
+        await sql`insert into wl_subs (endpoint, sub) values (${body.sub.endpoint}, ${sql.json(body.sub)}) on conflict (endpoint) do update set sub = excluded.sub`
+        return reply({ ok: true })
+      case 'unsubscribe':
+        await sql`delete from wl_subs where endpoint = ${String(body.endpoint)}`
+        return reply({ ok: true })
+    }
+    return reply({ error: 'request' }, 400)
+  } catch (e) {
+    console.error(e)
+    return reply({ error: 'server' }, 500)
+  }
+})
