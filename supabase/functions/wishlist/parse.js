@@ -108,7 +108,7 @@ export function boardFor(url, text = '') {
 const SHOP_NAME = { spacenk: 'Space NK', oneractive: 'Oner Active', swtactive: 'SWT Active', sweatybetty: 'Sweaty Betty', asos: 'ASOS', hm: 'H&M' }
 /** The shop's name, from its web address. */
 export function shopFor(url) {
-  const host = new URL(url).hostname.replace(/^www\d?\./, '').split('.')
+  const host = new URL(url).hostname.replace(/^(www\d?|shop|store|m)\.(?=.+\.)/, '').split('.')
   const known = host.find((h) => SHOP_NAME[h])
   const base = host.length > 2 && host[0].length <= 3 ? host[1] : host[0]
   return known ? SHOP_NAME[known] : base[0].toUpperCase() + base.slice(1)

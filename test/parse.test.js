@@ -59,6 +59,7 @@ test('names the shop and the item from the link', () => {
   assert.equal(shopFor('https://swtactive.com/en-gb/products/a'), 'SWT Active')
   assert.equal(shopFor('https://uk.gymshark.com/products/a'), 'Gymshark')
   assert.equal(shopFor('https://www2.hm.com/x'), 'H&M')
+  assert.equal(shopFor('https://shop.mango.com/gb/en/p/bag'), 'Mango')
   assert.equal(nameFor('https://uk.gymshark.com/products/seamless-leggings-black-aw23'), 'Seamless leggings black')
   assert.equal(nameFor('https://www.zara.com/uk/en/striped-midi-dress-p02233790.html'), 'Striped midi dress')
   assert.equal(nameFor('https://www.zara.com/share/1'), 'Something from Zara')
