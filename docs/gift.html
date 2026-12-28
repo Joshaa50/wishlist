@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gift list</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#2fd3cc" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#00474b" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-title" content="Gift list">
+<link rel="apple-touch-icon" href="./icons/icon-180.png">
+<link rel="icon" href="./icons/icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;700;800&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./style.css">
+<style>
+.grid{display:grid;gap:22px 14px;grid-template-columns:repeat(auto-fill,minmax(min(calc(50% - 7px),210px),1fr));margin:6px 0 30px}
+.face .acts{display:grid}.face .acts>*{padding:0 8px;text-align:center}
+.usual{display:grid;gap:4px 16px;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));margin:12px 0 0}.usual div{display:grid}.usual dt{color:var(--soft);font-size:14px}.usual dd{margin:0;font-weight:700;overflow-wrap:anywhere;white-space:pre-line}.usual .long{grid-column:1/-1}
+</style>
+</head>
+<body>
+<main>
+<form id="gate" hidden><h1>Gift list</h1><p>Enter your gift code. You only need to do this once on each phone.</p><label for="code">Gift code<input id="code" autocomplete="off" autocapitalize="none" spellcheck="false"></label><p id="gerr" role="alert" class="drop" hidden></p><button class="main">Open the gift list</button></form>
+<div id="app" hidden>
+<div class="top"><header><h1>Gift list</h1></header><dl class="usual" id="sizes"></dl></div>
+<div class="under"><p id="state" class="soft" role="status">Opening the list…</p><div id="lists"></div></div>
+</div>
+</main>
+<div id="toast" role="status" hidden></div>
+<script type="module" src="./gift.js"></script>
+</body>
+</html>

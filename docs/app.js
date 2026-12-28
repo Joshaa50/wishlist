@@ -5,8 +5,9 @@ import { setUpOutfits, TAB as OUTFITS } from './outfits.js'
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),num=v=>typeof v==='number'&&isFinite(v)
 const gbp=n=>num(n)?new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(n):''
 const day=t=>{const d=new Date(t);return isNaN(d)?'':d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})}
+const SIZES=['tops','bottoms','dresses','gym','shoes','notes']
 const BASE=['Gym kit','Skincare','Outfits']
-const db=store;let codes=[],items=[],limit=null,board='All',sort='drop',editing=null,viewing=null,ready=false,tt,busy=false
+const db=store;let codes=[],items=[],limit=null,sizes={},board='All',sort='drop',editing=null,viewing=null,ready=false,tt,busy=false
 try{board=localStorage.wlBoard||'All';sort=localStorage.wlSort||'drop'}catch{}
 $('sort').value=sort;if(!$('sort').value)$('sort').value=sort='drop'
 const keep=(k,v)=>{try{localStorage[k]=v}catch{}}
@@ -41,10 +42,10 @@ function draw(){
  const open=items.filter(i=>!i.bought),cut=open.reduce((a,i)=>a+drop(i),0);$('saving').hidden=!cut;$('saving').innerHTML=`<b>${esc(gbp(cut))}</b>off your wishlist since you saved it`
  $('refresh').hidden=board==='Codes'||board==='Bought'||board===OUTFITS||!open.some(i=>i.url)
  $('nudges').innerHTML=nc+ns.map(([i,t,k])=>`<div class="nudge"><button class="go" data-view="${esc(i.id)}">${esc(t)}</button><button data-clear="${esc(i.id)}" data-k="${k}" aria-label="Dismiss: ${esc(t)}">Got it</button></div>`).join('')
- const tabs=['All',...boards(),OUTFITS,'Codes','Bought'];if(!tabs.includes(board))board='All'
+ const tabs=['All',...(open.some(i=>i.fav)?['Favourites']:[]),...boards(),OUTFITS,'Codes','Bought'];if(!tabs.includes(board))board='All'
  $('chips').innerHTML=items.length||codes.length?tabs.map(b=>`<button data-board="${esc(b)}" aria-pressed="${b===board}">${b==='Codes'?'Codes and sales':esc(b)}</button>`).join(''):''
  if(board==='Codes'){$('sortrow').hidden=true;$('list').innerHTML=live().map(codeTag).join('')||'<div class="empty"><h2>No codes or sales right now</h2><p>New ones for your shops will show up here when they are found.</p></div>'}else if(board===OUTFITS){$('sortrow').hidden=true;$('list').innerHTML=outfitTab()}else{
- const L=items.filter(i=>board==='Bought'?i.bought:!i.bought&&(board==='All'||i.board===board))
+ const L=items.filter(i=>board==='Bought'?i.bought:!i.bought&&(board==='All'||(board==='Favourites'?i.fav:i.board===board)))
  const age=(a,b)=>String(b.addedAt).localeCompare(String(a.addedAt))
  L.sort((a,b)=>board==='Bought'?String(b.bought.at).localeCompare(String(a.bought.at)):sort==='new'?age(a,b):sort==='low'?(num(a.price)?a.price:1e9)-(num(b.price)?b.price:1e9):off(b)-off(a)||age(a,b))
  $('sortrow').hidden=!L.length;$('count').textContent=`${L.length} ${L.length===1?'thing':'things'}`
@@ -61,7 +62,7 @@ let checking=null,busyIds=new Set()
 // Lowest price seen, once the price has actually moved.
 const lowest=i=>{const h=(Array.isArray(i.history)?i.history:[]).map(x=>x.p).filter(num);return h.length>1&&num(i.price)&&i.price<=Math.min(...h)&&i.price<Math.max(...h)}
 function tagHtml(i){
- return`<div class="hang"><button class="swing ${busyIds.has(i.id)?'busy':''}" data-view="${esc(i.id)}">${!i.bought&&lowest(i)?'<span class="stamp">Lowest yet</span>':''}<span class="face">${pic(i)||`<span class="blank" aria-hidden="true">${esc(i.shop||'Wishlist')}</span>`}<span><small>${esc(i.shop||'')}${i.size?', '+esc(i.size):''}</small><h3>${esc(i.name)}</h3></span><span class="foot">${i.bought?`<small class="wide">You paid</small>${num(i.bought.price)?`<span class="price">${esc(gbp(i.bought.price))}</span>`:'<span class="soft">No price saved</span>'}`:num(i.price)?prices(i):`<small class="wide">Current price</small><span class="soft">${i.checkNote?'No price yet. Tap to add it':'Not checked yet'}</span>`}${i.bought?'':`<span class="wide">${stock(i)}</span>${cheaper(i)[0]?`<span class="drop wide">${esc(gbp(cheaper(i)[0].price))} at ${esc(cheaper(i)[0].shop)}</span>`:''}`}${status(i)?`<small class="wide">${esc(status(i))}</small>`:''}${i.bought?'':`<small class="wide">${esc(busyIds.has(i.id)?'Checking…':fresh(i))}</small>`}</span></span></button></div>`}
+ return`<div class="hang"><button class="swing ${busyIds.has(i.id)?'busy':''}" data-view="${esc(i.id)}">${!i.bought&&lowest(i)?'<span class="stamp">Lowest yet</span>':''}<span class="face">${pic(i)||`<span class="blank" aria-hidden="true">${esc(i.shop||'Wishlist')}</span>`}<span><small>${esc(i.shop||'')}${i.size?', '+esc(i.size):''}</small><h3>${esc(i.name)}</h3></span><span class="foot">${i.bought?`<small class="wide">You paid</small>${num(i.bought.price)?`<span class="price">${esc(gbp(i.bought.price))}</span>`:'<span class="soft">No price saved</span>'}`:num(i.price)?prices(i):`<small class="wide">Current price</small><span class="soft">${i.checkNote?'No price yet. Tap to add it':'Not checked yet'}</span>`}${i.bought?'':`<span class="wide">${stock(i)}</span>${cheaper(i)[0]?`<span class="drop wide">${esc(gbp(cheaper(i)[0].price))} at ${esc(cheaper(i)[0].shop)}</span>`:''}`}${status(i)?`<small class="wide">${esc(status(i))}</small>`:''}${i.bought?'':`<small class="wide">${esc(busyIds.has(i.id)?'Checking…':fresh(i))}</small>`}</span></span></button>${i.bought?'':`<button class="heart" data-fav="${esc(i.id)}" aria-pressed="${!!i.fav}" aria-label="Favourite: ${esc(i.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 4 12.6a5 5 0 0 1 7-7.1l1 1 1-1a5 5 0 0 1 7 7.1z"/></svg></button>`}</div>`}
 const tagOf=id=>document.querySelector(`#list [data-view="${CSS.escape(id)}"]`)
 const calm=matchMedia('(prefers-reduced-motion:reduce)')
 function swing(id){const t=tagOf(id);if(t){t.classList.remove('busy');t.classList.add('go')}}
@@ -128,8 +129,10 @@ $('cancel').onclick=()=>$('edit').close();$('mcancel').onclick=()=>$('money').cl
 $('quick').onclick=async()=>{let t='';try{t=await navigator.clipboard.readText()}catch{return openEdit()}const u=link(t);if(u)return addLink(u);openEdit();$('err').textContent='There is no link copied yet. In the shop, tap Share, then Copy.';$('err').hidden=false}
 $('budget').onclick=()=>{$('limit').value=num(limit)?limit:'';$('merr').hidden=true;$('money').showModal()}
 $('mf').addEventListener('submit',async e=>{e.preventDefault();const s=$('limit').value.trim(),v=s?money(s):null;if(Number.isNaN(v)){$('merr').textContent='Write the amount as a number, like 150.';$('merr').hidden=false;return}if(await write(()=>db.doc('settings/main').set({limit:v})))$('money').close()})
+$('mysizes').onclick=()=>{for(const k of SIZES)$('z-'+k).value=sizes[k]||'';$('sizes').showModal()};$('zcancel').onclick=()=>$('sizes').close()
+$('zf').addEventListener('submit',async e=>{e.preventDefault();if(await write(()=>db.doc('settings/main').set({sizes:Object.fromEntries(SIZES.map(k=>[k,$('z-'+k).value.trim()]))}))){$('sizes').close();toast('Sizes saved')}})
 $('sort').onchange=()=>{sort=$('sort').value;keep('wlSort',sort);draw()}
-document.querySelector('main').addEventListener('click',e=>{codeClick(e);const b=e.target.closest('[data-board]'),v=e.target.closest('[data-view]'),c=e.target.closest('[data-clear]');if(v){viewing=v.dataset.view;sheet();$('view').showModal();const i=items.find(x=>x.id===viewing);if(i&&!busyIds.has(i.id)&&!i.checkNote&&!(Date.now()-Date.parse(i.checkedAt)<36e5))recheck(i)}if(b){board=b.dataset.board;keep('wlBoard',board);draw()}if(c)write(()=>ref(c.dataset.clear).update({[c.dataset.k]:null}))})
+document.querySelector('main').addEventListener('click',e=>{codeClick(e);const f=e.target.closest('[data-fav]')?.dataset.fav;if(f)return write(()=>ref(f).update({fav:!items.find(x=>x.id===f)?.fav}));const b=e.target.closest('[data-board]'),v=e.target.closest('[data-view]'),c=e.target.closest('[data-clear]');if(v){viewing=v.dataset.view;sheet();$('view').showModal();const i=items.find(x=>x.id===viewing);if(i&&!busyIds.has(i.id)&&!i.checkNote&&!(Date.now()-Date.parse(i.checkedAt)<36e5))recheck(i)}if(b){board=b.dataset.board;keep('wlBoard',board);draw()}if(c)write(()=>ref(c.dataset.clear).update({[c.dataset.k]:null}))})
 $('sheet').addEventListener('click',async e=>{codeClick(e);const z=e.target.closest('[data-size]')?.dataset.size;if(z!=null){const it=items.find(x=>x.id===viewing);if(it&&await write(()=>ref(it.id).update({size:it.size===z?'':z,sizeStock:null})))recheck(items.find(x=>x.id===viewing));return}const a=e.target.closest('[data-act]')?.dataset.act,i=items.find(x=>x.id===viewing);if(!a)return;if(a==='close')return $('view').close();if(!i)return
  if(a==='check')return recheck(i)
  if(a==='target'){const s=$('target').value.trim(),t=s?money(s):null;if(Number.isNaN(t))return toast('Write the target as a number, like 30.');$('target').blur();if(await write(()=>ref(i.id).update({target:t})))toast(t==null?'Target removed':num(i.price)&&i.price<=t?'It is already that price or less':`You'll hear when it reaches ${gbp(t)}`);return sheet()}
@@ -172,7 +175,7 @@ function start(){
  $('gate').hidden=true;$('app').hidden=$('more').hidden=false
  alerts()
  if(begun){takeShared();return store.poll()}begun=true
- store.onChange(s=>{items=s.items;codes=s.codes;limit=s.limit;ready=true;draw()},e=>{if(e.code==='code'){store.setCode('');return gate()}if(!ready){$('state').hidden=false;$('state').textContent="Can't reach your list right now. It will appear when the connection is back."}})
+ store.onChange(s=>{items=s.items;codes=s.codes;limit=s.limit;sizes=s.sizes;ready=true;draw()},e=>{if(e.code==='code'){store.setCode('');return gate()}if(!ready){$('state').hidden=false;$('state').textContent="Can't reach your list right now. It will appear when the connection is back."}})
  takeShared()
 }
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{})

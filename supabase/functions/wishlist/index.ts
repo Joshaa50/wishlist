@@ -156,6 +156,7 @@ async function access(req: Request, given: unknown): Promise<'ok' | 'wrong' | 'w
   return 'wrong'
 }
 
+const SIZES = ['tops', 'bottoms', 'dresses', 'gym', 'shoes', 'notes']
 const TABLES: Record<string, string> = { items: 'wl_items', codes: 'wl_codes' }
 
 Deno.serve(async (req) => {
@@ -178,11 +179,18 @@ Deno.serve(async (req) => {
     if (['put', 'patch', 'delete'].includes(body.action) && body.col !== 'settings' && (!table || !/^[\w-]{1,80}$/.test(id))) return reply({ error: 'request' }, 400)
     if (JSON.stringify(body.data ?? {}).length > 40000) return reply({ error: 'request' }, 400)
     switch (body.action) {
-      case 'state':
-        return reply({ items: await sql`select id, data from wl_items`, codes: await sql`select id, data from wl_codes`, limit: (await config('settings'))?.limit ?? null, vapid: (await vapid()).publicKey })
+      case 'state': {
+        const settings = await config('settings')
+        return reply({ items: await sql`select id, data from wl_items`, codes: await sql`select id, data from wl_codes`, limit: settings?.limit ?? null, sizes: settings?.sizes ?? {}, vapid: (await vapid()).publicKey })
+      }
       case 'put':
-        if (body.col === 'settings') await sql`insert into wl_config values ('settings', ${sql.json({ limit: typeof body.data?.limit === 'number' ? body.data.limit : null })}) on conflict (key) do update set value = excluded.value`
-        else if (body.col === 'items') await sql`insert into wl_items (id, data) values (${id}, ${sql.json(body.data)}) on conflict (id) do update set data = excluded.data, updated_at = now()`
+        if (body.col === 'settings') {
+          // Only the settings that were sent change, so saving the budget keeps the sizes and the other way round.
+          const d = body.data ?? {}, next: Record<string, unknown> = {}
+          if ('limit' in d) next.limit = typeof d.limit === 'number' ? d.limit : null
+          if ('sizes' in d) next.sizes = Object.fromEntries(SIZES.map((k) => [k, String(d.sizes?.[k] ?? '').trim().slice(0, k === 'notes' ? 300 : 40)]))
+          await sql`insert into wl_config values ('settings', ${sql.json(next as never)}) on conflict (key) do update set value = wl_config.value || excluded.value`
+        } else if (body.col === 'items') await sql`insert into wl_items (id, data) values (${id}, ${sql.json(body.data)}) on conflict (id) do update set data = excluded.data, updated_at = now()`
         else return reply({ error: 'request' }, 400)
         return reply({ ok: true })
       case 'patch':

@@ -19,7 +19,7 @@
 <main>
 <form id="gate" hidden><h1>Wishlist</h1><p>Enter your private code to open your list. You only need to do this once on each phone.</p><label for="code">Private code<input id="code" autocomplete="off" autocapitalize="none" spellcheck="false"></label><p id="gerr" role="alert" class="drop" hidden></p><button class="main">Open my list</button></form>
 <div id="app" hidden>
-<div class="top"><header><h1>Wishlist</h1><button id="more" hidden>Alerts</button></header>
+<div class="top"><header><h1>Wishlist</h1><span class="tools"><button id="mysizes">Sizes</button><button id="more" hidden>Alerts</button></span></header>
 <p class="saving" id="saving" hidden></p><button id="budget" hidden></button></div>
 <div class="under">
 <div id="nudges"></div>
@@ -81,6 +81,10 @@
 <div class="ofoot"><div id="ototal" role="status"></div><p id="oerr" role="alert" class="drop" hidden></p><div class="acts"><button type="button" id="ocancel">Cancel</button><button class="main" id="osave">Save outfit</button></div></div>
 <button type="button" class="plain" id="odel" hidden>Remove this outfit</button></form></dialog>
 <dialog id="money" aria-labelledby="mt"><form id="mf" novalidate><h2 id="mt">Monthly budget</h2><label for="limit">Amount per month (£)<input id="limit" inputmode="decimal" autocomplete="off"></label><p class="soft">Things you mark as bought count towards the month you bought them.</p><p id="merr" role="alert" class="drop" hidden></p><div class="acts"><button type="button" id="mcancel">Cancel</button><button class="main">Save</button></div></form></dialog>
+<dialog id="sizes" aria-labelledby="zt"><form id="zf" novalidate><h2 id="zt">My sizes</h2><p class="soft">Keep your usual sizes in one place. Fill in as many as you like.</p>
+<div class="two"><label for="z-tops">Tops<input id="z-tops" autocomplete="off" maxlength="40"></label><label for="z-bottoms">Bottoms<input id="z-bottoms" autocomplete="off" maxlength="40"></label><label for="z-dresses">Dresses<input id="z-dresses" autocomplete="off" maxlength="40"></label><label for="z-gym">Gym wear<input id="z-gym" autocomplete="off" maxlength="40"></label><label for="z-shoes">Shoes<input id="z-shoes" autocomplete="off" maxlength="40"></label></div>
+<label for="z-notes">Anything else<input id="z-notes" autocomplete="off" maxlength="300" placeholder="Shades you wear, shops that run small"></label>
+<div class="acts"><button type="button" id="zcancel">Cancel</button><button class="main">Save</button></div></form></dialog>
 <script type="module" src="./app.js"></script>
 </body>
 </html>

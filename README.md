@@ -4,6 +4,7 @@ A phone-friendly shopping wishlist: price drops, restock and size alerts, "wait 
 
 - `docs/` is the website, served by GitHub Pages. Plain HTML, CSS and JavaScript, with no build step.
 - `supabase/functions/wishlist/` is the backend: it stores the list, reads shop prices and sends phone notifications.
+- `docs/gift.html` and `supabase/functions/wishlist-gift/` are the gift page: a separate page with its own code, where items can be marked as bought.
 - `supabase/migrations/` sets up the database and the twice-daily price check.
 
 The list itself is not in this repo. It lives in Supabase, and every request needs the list's private code, which is stored only as a hash.
@@ -12,7 +13,11 @@ The list itself is not in this repo. It lives in Supabase, and every request nee
 
 - Run the site: `python3 -m http.server -d docs 8000`
 - Run the tests: `npm test`
-- Deploy the backend: `supabase functions deploy wishlist --no-verify-jwt`
+- Deploy the backend: `supabase functions deploy wishlist --no-verify-jwt`, and the same for `wishlist-gift`
+
+## Gift marks stay private
+
+Marks live in `wl_gifts`. The `wishlist` function must never read or return that table, and `wishlist-gift` must never write to `wl_items`, so the wishlist looks and behaves the same whether or not something is marked. `npm test` checks both.
 
 ## Sharing from a shop
 

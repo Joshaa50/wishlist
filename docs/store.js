@@ -23,7 +23,7 @@ const flat = (rows) => rows.map((r) => ({ ...r.data, id: r.id }))
 async function refresh() {
   const s = await call('state')
   store.vapid = s.vapid
-  const next = { items: flat(s.items), codes: flat(s.codes), limit: s.limit }
+  const next = { items: flat(s.items), codes: flat(s.codes), limit: s.limit, sizes: s.sizes ?? {} }
   if (JSON.stringify(next) !== JSON.stringify(last)) { last = next; changed(next) }
 }
 const poll = () => refresh().catch((e) => failed(e))
