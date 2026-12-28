@@ -56,4 +56,3 @@ test('sums up what else the button found', () => {
   assert.equal(extraLine([], [{ added: 0, failed: 0 }]), ' No new codes.')
   assert.match(extraLine([], [{ failed: 1 }, { searched: false }]), /try again later/)
 })
-test('links to Amazon search', () => assert.match(elsewhere(item, tools), /amazon\.co\.uk\/s\?k=Kiehl's%20Creamy/))

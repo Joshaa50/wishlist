@@ -47,7 +47,7 @@ Discount codes and shop sales are added separately to `wl_codes` with their sour
 
 Works for brands that several shops sell. It needs a barcode on the item's own page, and skips a shop's own brand. `same` on an item holds the brand, barcode and size being priced.
 
-**Update all prices** does this after the prices. The `others` action searches the web for each item once a week (`search.js` keeps only product pages at the UK shops in `SHOPS`), then reads each page itself, at most once an hour. `sameProduct` in `elsewhere.js` decides whether it is the same product: by barcode, or by brand, name and size when the page has no barcode. A page that can't be read or doesn't match never gets a price; `why` says which it was. Amazon's terms don't allow automatic price checks, so it only gets a link to its search.
+**Update all prices** does this after the prices. The `others` action searches the web for each item once a week (`search.js` keeps only product pages at the UK shops in `SHOPS`), then reads each page itself, at most once an hour. `sameProduct` in `elsewhere.js` decides whether it is the same product: by barcode, or by brand, name and size when the page has no barcode. A page that can't be read or doesn't match never gets a price; `why` says which it was. Amazon is left out because its terms don't allow automatic price checks.
 
 The `codes` action searches for codes at the shops on the list, each at most every six hours, and keeps only codes a page spells out in full next to what they take off.
 
