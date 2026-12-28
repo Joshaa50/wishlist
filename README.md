@@ -26,4 +26,6 @@ Prices come from the schema.org product data on each shop's page, in pounds only
 
 The price before a sale isn't in that data, so `originalPrice` reads it from each shop's own product data. When a shop shows none, the site uses the price the item was saved at. `boardFor` sorts items into boards by shop, then by name.
 
-Discount codes are added separately to `wl_codes` with their source. They are never tested at checkout.
+Stock comes from the same places: `betterStock` uses a shop's own counts or per-size data when it has them, and 10 or fewer counts as low.
+
+Discount codes and shop sales are added separately to `wl_codes` with their source. A sale has an empty `code`. They are never tested at checkout.

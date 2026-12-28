@@ -1,6 +1,6 @@
 import postgres from 'npm:postgres@3.4.5'
 import webpush from 'npm:web-push@3.6.7'
-import { boardFor, linkIn, nameFor, newsFor, originalPrice, parseProduct, safeUrl, shopFor, shopifyUrl } from './parse.js'
+import { betterStock, boardFor, linkIn, nameFor, newsFor, originalPrice, parseProduct, safeUrl, shopFor, shopifyUrl } from './parse.js'
 
 // Deployed with verify_jwt off: every request must carry the list's private code or the scheduler's secret.
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { max: 2, prepare: false })
@@ -16,18 +16,20 @@ async function vapid() {
   return await config('vapid')
 }
 
-async function push(text: string) {
-  const subs = await sql`select endpoint, sub from wl_subs`
-  if (!subs.length) return
+async function push(text: string, only?: string) {
+  const subs = only ? await sql`select endpoint, sub from wl_subs where endpoint = ${only}` : await sql`select endpoint, sub from wl_subs`
+  if (!subs.length) return 0
+  let sent = 0
   const k = await vapid()
   webpush.setVapidDetails('https://github.com', k.publicKey, k.privateKey)
   await Promise.all(subs.map(async (s) => {
-    try { await webpush.sendNotification(s.sub, JSON.stringify({ title: 'Wishlist', body: text })) } catch (e) {
+    try { await webpush.sendNotification(s.sub, JSON.stringify({ title: 'Wishlist', body: text })); sent++ } catch (e) {
       const status = (e as { statusCode?: number }).statusCode
       if (status === 404 || status === 410) await sql`delete from wl_subs where endpoint = ${s.endpoint}`
       else console.error('push failed', status)
     }
   }))
+  return sent
 }
 
 const get = (url: string) => fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(20000), headers: { accept: 'text/html', 'accept-language': 'en-GB', 'user-agent': 'WishlistPriceCheck/1.0' } })
@@ -48,7 +50,9 @@ async function readShop(url: string, size: string) {
     if (r.status >= 300 && r.status < 400 && to) { await r.body?.cancel(); next = safeUrl(new URL(to, next).href); continue }
     if (!r.ok) { await r.body?.cancel(); return { note: r.status === 404 || r.status === 410 ? "The shop's page has gone, so it may be discontinued." : "This shop blocks automatic price checks, so have a look on its site." } }
     const html = await r.text(), found = parseProduct(html, size)
-    return found ? { url: next, found: { ...found, original: originalPrice(html, next, found.price, await shopifyData(next, html)) } } : { note: "Couldn't find a price on the shop's page." }
+    if (!found) return { note: "Couldn't find a price on the shop's page." }
+    const own = await shopifyData(next, html)
+    return { url: next, found: { ...betterStock(found, html, next, size, own), original: originalPrice(html, next, found.price, own) } }
   }
   return { note: "That link can't be checked." }
 }
@@ -67,7 +71,7 @@ async function check(id: string) {
   const sorted: Record<string, unknown> = { ...(moved && { url }), ...((moved || !item.shop) && { shop: shopFor(url) }), ...(!item.board && { board: boardFor(url, res.found?.name ?? item.name) }) }
   if (!res.found) { await patchItem(id, { ...sorted, checkNote: res.note }); return null }
   const f = res.found, news = newsFor(item, f), history = Array.isArray(item.history) ? item.history : []
-  const patch: Record<string, unknown> = { ...sorted, price: f.price, original: f.original, stock: f.stock, sizeStock: f.sizeStock, image: f.image ?? item.image ?? null, sizes: f.sizes, checkedAt: now(), checkNote: null }
+  const patch: Record<string, unknown> = { ...sorted, price: f.price, original: f.original, stock: f.stock, sizeStock: f.sizeStock, levels: f.levels, image: f.image ?? item.image ?? null, sizes: f.sizes, checkedAt: now(), checkNote: null }
   if (item.autoName && f.name) Object.assign(patch, { name: f.name, autoName: false })
   if (typeof item.savedPrice !== 'number') patch.savedPrice = f.price
   if (item.price !== f.price || !history.length) patch.history = [...history, { d: now(), p: f.price }].slice(-90)
@@ -108,7 +112,7 @@ async function daily() {
       await push(`You waited it out. Still want ${data.name}?`)
     }
   }
-  for (const c of await sql`update wl_codes set notified = true where not notified and data->>'dead' is distinct from 'true' returning data`) await push(`New ${c.data.shop} code to try: ${c.data.code}${c.data.deal ? ', ' + c.data.deal : ''}`)
+  for (const c of await sql`update wl_codes set notified = true where not notified and data->>'dead' is distinct from 'true' returning data`) await push(c.data.code ? `New ${c.data.shop} code to try: ${c.data.code}${c.data.deal ? ', ' + c.data.deal : ''}` : `${c.data.shop} sale: ${c.data.deal}`)
   return { checked }
 }
 
@@ -175,6 +179,8 @@ Deno.serve(async (req) => {
         if (!safeUrl(body.sub?.endpoint)) return reply({ error: 'request' }, 400)
         await sql`insert into wl_subs (endpoint, sub) values (${body.sub.endpoint}, ${sql.json(body.sub)}) on conflict (endpoint) do update set sub = excluded.sub`
         return reply({ ok: true })
+      case 'testpush':
+        return reply({ sent: await push('Alerts are working. You will hear about price drops, sales and codes here.', String(body.endpoint)) })
       case 'unsubscribe':
         await sql`delete from wl_subs where endpoint = ${String(body.endpoint)}`
         return reply({ ok: true })

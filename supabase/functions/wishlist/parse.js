@@ -35,12 +35,27 @@ function offersOf(product) {
       label: [product.size, product.color, product.name, o.name].filter((x) => typeof x === 'string').join(' '),
       price: price > 0 ? price : null,
       currency: o.priceCurrency ?? spec?.priceCurrency,
-      inStock: o.availability ? /InStock|LimitedAvailability|OnlineOnly/i.test(o.availability) : null,
+      size: decode(product.size ?? product.color),
+      level: !o.availability ? null : /Limited/i.test(o.availability) ? 'low' : /InStock|OnlineOnly|PreOrder|BackOrder/i.test(o.availability) ? 'in' : 'out',
     }
   })
 }
 
-const stockOf = (offers) => (offers.some((o) => o.inStock) ? 'in' : offers.length && offers.every((o) => o.inStock === false) ? 'out' : null)
+// One answer for several sizes: in stock if any size is, sold out only if every size is.
+const overall = (levels) => ['in', 'low'].find((l) => levels.includes(l)) ?? (levels.length && levels.every((l) => l === 'out') ? 'out' : null)
+const LOW = 10
+const fromCount = (n) => (n <= 0 ? 'out' : n <= LOW ? 'low' : 'in')
+
+/** Stock as { S: 'in', M: 'low', L: 'out' }, from pairs of size and level. */
+function bySize(pairs) {
+  const sizes = {}
+  for (const [size, level] of pairs) if (size && size.length <= 40 && level) sizes[size] = overall([sizes[size], level].filter(Boolean))
+  return Object.fromEntries(Object.entries(sizes).slice(0, 30))
+}
+const withStock = (found, levels, size, stock = overall(Object.values(levels))) => {
+  const mine = size ? Object.keys(levels).filter((s) => sizeMatches(size, s)).map((s) => levels[s]) : []
+  return { ...found, stock, levels, sizeStock: mine.length ? overall(mine) : null, sizes: Object.keys(levels).length ? Object.keys(levels) : found.sizes }
+}
 
 /** Returns null unless the page has a price in pounds. */
 export function parseProduct(html, size = '') {
@@ -57,8 +72,9 @@ export function parseProduct(html, size = '') {
     name: decode(p.name).replace(/\s*\|\s*/g, ', '),
     price: Math.min(...pool.map((o) => o.price)),
     image: image ?? null,
-    stock: stockOf(offers),
-    sizeStock: mine.length ? stockOf(mine) : null,
+    stock: overall(offers.map((o) => o.level)),
+    sizeStock: mine.length ? overall(mine.map((o) => o.level)) : null,
+    levels: variants.length > 1 ? bySize(offers.map((o) => [o.size, o.level])) : {},
     sizes: variants.length > 1 ? [...new Set(variants.map((v) => decode(v.size ?? v.color)).filter((s) => s && s.length <= 40))].slice(0, 30) : [],
   }
 }
@@ -85,6 +101,23 @@ export function originalPrice(html, url, price, shopify = null) {
   if (sku) for (const m of html.matchAll(/"masterSku":"([^"]+)"[^{}[\]]{0,400}?"priceGBP":([\d.]+),"previousPriceGBP":([\d.]+)/g)) if (m[1] === sku && Number(m[2]) === price) seen.push(Number(m[3]))
   const higher = seen.filter((n) => n > price)
   return higher.length ? Math.max(...higher) : null
+}
+
+/** Sharper stock than the page's basic data, from the shop's own counts or its Shopify data when there are any. */
+export function betterStock(found, html, url, size = '', shopify = null) {
+  const handle = productPath(url)?.[2]
+  if (handle) for (const m of html.matchAll(/"handle":"([^"]+)"[^{}[\]]{0,200}?"availableSizes":\[([^\]]*)\]/g)) {
+    if (m[1] !== handle) continue
+    const counts = [...m[2].matchAll(/"inventoryQuantity":(-?\d+)[^{}]*?"size":"([^"]+)"/g)].map((c) => [c[2].toUpperCase(), fromCount(Number(c[1]))])
+    if (counts.length) return withStock(found, bySize(counts), size)
+  }
+  const at = list(shopify?.options).findIndex((o) => /size/i.test(o?.name ?? o))
+  if (shopify?.variants?.length && at >= 0) return withStock(found, bySize(shopify.variants.map((v) => [String(v.options?.[at] ?? ''), v.available ? 'in' : 'out'])), size)
+  const sku = url.match(/M?UK\d{6,}/)?.[0]
+  if (sku && found.sizes.length < 2) for (const m of html.replace(/&quot;/g, '"').matchAll(/"availability":"(\w+)","stockCount":(\d+)[^{}[\]]{0,400}?"masterSku":"([^"]+)"/g)) {
+    if (m[3] === sku) return { ...found, stock: /OUT/.test(m[1]) ? 'out' : fromCount(Number(m[2])) }
+  }
+  return found
 }
 
 const SHOP_BOARD = [
@@ -137,9 +170,16 @@ export function linkIn(text) {
 export function newsFor(item, next) {
   const gbp = (n) => '£' + n.toFixed(2)
   const at = item.shop ? ` at ${item.shop}` : ''
-  if (typeof item.price === 'number' && next.price < item.price) return { type: 'drop', text: `${item.name} is down ${gbp(item.price - next.price)} to ${gbp(next.price)}${at}` }
-  if (item.sizeStock === 'out' && next.sizeStock === 'in') return { type: 'size', text: `${item.name} is back in ${item.size}${at}` }
-  if (item.stock === 'out' && next.stock === 'in' && next.sizeStock !== 'out') return { type: 'stock', text: `${item.name} is back in stock${at}` }
+  const had = typeof item.price === 'number'
+  // With a target set, only reaching it counts. Smaller drops on the way stay quiet.
+  if (typeof item.target === 'number') {
+    if (next.price <= item.target && !(had && item.price <= item.target)) return { type: 'target', text: `${item.name} is ${gbp(next.price)}${at}. You wanted it at ${gbp(item.target)} or less` }
+  } else if (had && item.original === null && next.original > next.price) return { type: 'sale', text: `${item.name} is on sale${at}: ${gbp(next.price)}, was ${gbp(next.original)}` }
+  else if (had && next.price < item.price) return { type: 'drop', text: `${item.name} is down ${gbp(item.price - next.price)} to ${gbp(next.price)}${at}` }
+  const back = (was, is) => was === 'out' && (is === 'in' || is === 'low')
+  if (back(item.sizeStock, next.sizeStock)) return { type: 'size', text: `${item.name} is back in ${item.size}${at}` }
+  if (back(item.stock, next.stock) && next.sizeStock !== 'out') return { type: 'stock', text: `${item.name} is back in stock${at}` }
+  if (item.sizeStock ? item.sizeStock === 'in' && next.sizeStock === 'low' : item.stock === 'in' && next.stock === 'low') return { type: 'low', text: `${item.name} is running low${item.sizeStock ? ' in ' + item.size : ''}${at}` }
   return null
 }
 
