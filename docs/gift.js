@@ -1,7 +1,8 @@
 // The gift page. It has its own code and its own backend, and the wishlist never loads or mentions what is marked here.
+import { stockOf } from './sizes.js'
+
 const API = 'https://plozffkyyqzwfmdqfttq.supabase.co/functions/v1/wishlist-gift'
 const SIZES = { tops: 'Tops', bottoms: 'Bottoms', dresses: 'Dresses', gym: 'Gym wear', shoes: 'Shoes', notes: 'Notes' }
-const STOCK = { in: 'In stock', low: 'Low stock', out: 'Out of stock' }
 
 const $ = (i) => document.getElementById(i)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';')
@@ -31,13 +32,13 @@ async function refresh() {
 
 function card(i, gift) {
   const url = https(i.url), img = https(i.image)
-  const level = (i.size && i.sizeStock) || i.stock
+  const stock = stockOf(i)
   const full = num(i.original) ? i.original : i.savedPrice
   const price = !num(i.price) ? '<span class="soft">No price saved</span>' : `<span class="price ${full > i.price ? 'low' : ''}">${esc(gbp(i.price))}</span>${full > i.price ? `<s>${esc(gbp(full))}</s>` : ''}`
   const note = gift ? `You got this ${day(gift.at)}${i.gone ? '. It is no longer on the wishlist' : i.bought ? '. It has also been marked as bought on the wishlist' : ''}` : ''
   return `<div class="hang"><div class="swing"><div class="face">${img ? `<img class="photo" src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="blank" aria-hidden="true">${esc(i.shop || 'Wishlist')}</span>`}
 <span><small>${esc(i.shop || '')}</small><h3>${esc(i.name)}</h3></span>
-<span class="foot">${price}${i.size ? `<b class="wide">Size or shade: ${esc(i.size)}</b>` : ''}${gift ? '' : `<span class="wide"><span class="stock ${STOCK[level] ? level : ''}">${STOCK[level] || 'Stock not shown'}</span></span>`}${note ? `<small class="wide">${esc(note)}</small>` : ''}</span>
+<span class="foot">${price}${i.size ? `<b class="wide">Size or shade: ${esc(i.size)}</b>` : ''}${gift ? '' : `<span class="wide"><span class="stock ${stock.level}">${esc(stock.text)}</span></span>`}${note ? `<small class="wide">${esc(note)}</small>` : ''}</span>
 <div class="acts">${url ? `<a class="shop" href="${esc(url)}" target="_blank" rel="noopener">See it</a>` : ''}${gift ? `<button data-unmark="${esc(i.id)}">Undo</button>` : `<button data-mark="${esc(i.id)}">I got this</button>`}</div></div></div></div>`
 }
 

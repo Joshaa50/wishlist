@@ -1,6 +1,7 @@
 import { API, store } from './store.js'
 import { cheaper, elsewhere } from './elsewhere.js'
 import { historyHtml, watchChart } from './history.js'
+import { fillSize, stockOf } from './sizes.js'
 import { setUpOutfits, TAB as OUTFITS } from './outfits.js'
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),num=v=>typeof v==='number'&&isFinite(v)
 const gbp=n=>num(n)?new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(n):''
@@ -24,9 +25,7 @@ const waited=i=>i.waitUntil&&!waiting(i)
 const boards=()=>[...new Set([...BASE,...items.map(i=>i.board).filter(Boolean)])]
 const live=()=>codes.filter(c=>!c.dead&&!(c.expires&&Date.parse(c.expires)+864e5<Date.now())).sort((a,b)=>String(b.sharedAt||b.foundAt).localeCompare(String(a.sharedAt||a.foundAt)))
 const spent=()=>{const n=new Date();return items.filter(i=>i.bought).reduce((a,i)=>{const d=new Date(i.bought.at);return d.getMonth()===n.getMonth()&&d.getFullYear()===n.getFullYear()&&num(i.bought.price)?a+i.bought.price:a},0)}
-const STOCK={in:'In stock',low:'Low stock',out:'Out of stock'}
-const level=i=>i.size&&i.sizeStock||i.stock||''
-const stock=i=>`<span class="stock ${level(i)}">${STOCK[level(i)]?esc(STOCK[level(i)]+(i.size&&i.sizeStock?` in ${i.size}`:'')):'Stock not shown'}</span>`
+const stock=i=>{const s=stockOf(i);return`<span class="stock ${s.level}">${esc(s.text)}</span>`}
 const when=t=>{const d=new Date(t),n=new Date();if(isNaN(d))return'';const time=d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});return d.toDateString()===n.toDateString()?`today at ${time}`:`${day(t)} at ${time}`}
 // Says how fresh the price is: read from the shop, or typed in by hand.
 const fresh=i=>i.checkedAt?`${i.checkNote?'Last checked':'Checked'} ${when(i.checkedAt)}`:num(i.price)?'Price you typed in':''
@@ -86,11 +85,14 @@ $('refresh').onclick=updateAll
 async function recheck(i){if(checking||!i?.url||i.bought)return;checking=i.id;sheet();try{await store.call('check',{id:i.id});await store.refresh()}catch{toast("Couldn't check just now. Showing the last price.")}checking=null;if(viewing)sheet()}
 function sheet(){const i=items.find(x=>x.id===viewing);if(!i)return $('view').close()
  const u=/^https:\/\//.test(i.url||'')?i.url:''
- $('sheet').innerHTML=`<div><small class="soft">${esc(i.shop||'')}${i.board?', '+esc(i.board):''}</small><h2>${esc(i.name)}</h2></div>${pic(i)}<div>${i.bought?`<p class="soft">Last price</p><p class="price">${num(i.price)?esc(gbp(i.price)):'Not known'}</p>`:num(i.price)?`<p class="foot">${prices(i)}</p>`:'<p>Price not checked yet</p>'}${i.bought?'':`<p class="soft" role="status">${checking===i.id?'Checking the shop now…':esc([fresh(i),i.checkNote].filter(Boolean).join('. '))}</p>`}${!i.bought&&!num(i.price)&&i.checkNote?'<button class="main" data-act="edit" style="margin-top:8px">Add the price</button> ':''}${u&&!i.bought?`<button data-act="check" ${checking===i.id?'disabled':''} style="margin-top:8px">Check price now</button>`:''}</div>${i.bought?'':`<p>${stock(i)}</p>`}${historyHtml(i)}${status(i)?`<p>${esc(status(i))}</p>`:''}${u?`<a class="shop" href="${esc(u)}" target="_blank" rel="noopener">See it at ${esc(i.shop||'the shop')}</a>`:''}${elsewhere(i,{esc,gbp,when})}${!i.bought&&live().some(c=>c.shop===i.shop)?`<h3>Codes and sales</h3>${live().filter(c=>c.shop===i.shop).map(codeTag).join('')}`:''}${!i.bought&&Array.isArray(i.sizes)&&i.sizes.length?`<div><h3>Your size or shade</h3><p class="soft">Tap yours to watch its stock.</p><div class="sizes">${i.sizes.map(z=>`<button data-size="${esc(z)}" aria-pressed="${z===i.size}">${esc(z)}${i.levels?.[z]&&i.levels[z]!=='in'?`<small>${i.levels[z]==='low'?'low':'sold out'}</small>`:''}</button>`).join('')}</div></div>`:''}${u&&!i.bought&&num(i.price)?`<div><label for="target"><h3>Target price</h3><span class="soft">${num(i.target)?`Alerts wait until it is ${esc(gbp(i.target))} or less.`:'Only get a price alert once it is this low.'}</span></label><span class="paste"><input id="target" inputmode="decimal" autocomplete="off" placeholder="£" value="${num(i.target)?i.target.toFixed(2):''}"><button data-act="target">Set</button></span></div>`:''}${u||i.bought?'':'<p class="soft">Add a shop link to get price checks.</p>'}<div class="acts">${i.bought?'<button data-act="unbuy">Move back to wishlist</button>':'<button class="main" data-act="buy">I bought it</button><button data-act="edit">Edit</button>'}<button data-act="del">Remove</button></div><button class="plain" data-act="close">Close</button>`}
+ $('sheet').innerHTML=`<div><small class="soft">${esc(i.shop||'')}${i.board?', '+esc(i.board):''}</small><h2>${esc(i.name)}</h2></div>${pic(i)}<div>${i.bought?`<p class="soft">Last price</p><p class="price">${num(i.price)?esc(gbp(i.price)):'Not known'}</p>`:num(i.price)?`<p class="foot">${prices(i)}</p>`:'<p>Price not checked yet</p>'}${i.bought?'':`<p class="soft" role="status">${checking===i.id?'Checking the shop now…':esc([fresh(i),i.checkNote].filter(Boolean).join('. '))}</p>`}${!i.bought&&!num(i.price)&&i.checkNote?'<button class="main" data-act="edit" style="margin-top:8px">Add the price</button> ':''}${u&&!i.bought?`<button data-act="check" ${checking===i.id?'disabled':''} style="margin-top:8px">Check price now</button>`:''}</div>${i.bought?'':`<p>${stock(i)}</p>`}${!i.bought&&Array.isArray(i.sizes)&&i.sizes.length?`<div><h3>Your size or shade</h3><p class="soft">Tap yours, even if it is sold out. The stock shown here goes by it.</p><div class="sizes">${i.sizes.map(z=>`<button data-size="${esc(z)}" aria-pressed="${z===i.size}">${esc(z)}${i.levels?.[z]&&i.levels[z]!=='in'?`<small>${i.levels[z]==='low'?'low':'sold out'}</small>`:''}</button>`).join('')}</div></div>`:''}${historyHtml(i)}${status(i)?`<p>${esc(status(i))}</p>`:''}${u?`<a class="shop" href="${esc(u)}" target="_blank" rel="noopener">See it at ${esc(i.shop||'the shop')}</a>`:''}${elsewhere(i,{esc,gbp,when})}${!i.bought&&live().some(c=>c.shop===i.shop)?`<h3>Codes and sales</h3>${live().filter(c=>c.shop===i.shop).map(codeTag).join('')}`:''}${u&&!i.bought&&num(i.price)?`<div><label for="target"><h3>Target price</h3><span class="soft">${num(i.target)?`Alerts wait until it is ${esc(gbp(i.target))} or less.`:'Only get a price alert once it is this low.'}</span></label><span class="paste"><input id="target" inputmode="decimal" autocomplete="off" placeholder="£" value="${num(i.target)?i.target.toFixed(2):''}"><button data-act="target">Set</button></span></div>`:''}${u||i.bought?'':'<p class="soft">Add a shop link to get price checks.</p>'}<div class="acts">${i.bought?'<button data-act="unbuy">Move back to wishlist</button>':'<button class="main" data-act="buy">I bought it</button><button data-act="edit">Edit</button>'}<button data-act="del">Remove</button></div><button class="plain" data-act="close">Close</button>`}
 function toast(t,undo){clearTimeout(tt);$('toast').innerHTML=`<span>${esc(t)}</span>${undo?'<button>Undo</button>':''}`;$('toast').hidden=false;if(undo)$('toast').querySelector('button').onclick=()=>{$('toast').hidden=true;undo()};tt=setTimeout(()=>$('toast').hidden=true,7000)}
 const fail=e=>e?.code==='invalid_argument'?"That didn't save. Close the app and open it again.":e?.code==='quota_exceeded'?'The list is full. Remove a few things first.':"That didn't save. Check your connection and try again."
 async function write(fn){if(busy)return false;busy=true;try{await fn();return true}catch(e){toast(fail(e));return false}finally{busy=false}}
 const outfitTab=setUpOutfits({getItems:()=>items,store,write,toast,esc,gbp})
+// Things with no size picked take the usual one from My sizes, when the shop sells it.
+const filling=new Set()
+function fillSizes(){for(const i of items){const p=!filling.has(i.id)&&fillSize(i,sizes);if(p){filling.add(i.id);ref(i.id).update(p).catch(()=>{}).finally(()=>filling.delete(i.id))}}}
 const ref=id=>db.doc('items/'+id),strip=({id,...r})=>JSON.parse(JSON.stringify(r))
 // Adding needs only a link. The full form is for editing, or for things with no link.
 function openEdit(i,byHand){editing=i?.id||null;const full=!!i||!!byHand;$('et').textContent=i?'Edit item':'Save something';$('fields').hidden=!full;$('hand').hidden=full;$('hint').hidden=full;$('url').value=i?.url||'';$('name').value=i?.name||'';$('price').value=num(i?.price)?i.price.toFixed(2):'';$('size').value=i?.size||'';$('board').value=i?.board||'';const k=$('wait').querySelector('[value=keep]');k.hidden=!i?.waitUntil;$('wait').value=i?.waitUntil?'keep':'0';$('err').hidden=true;if(!$('edit').open)$('edit').showModal();$(full?'name':'url').focus()}
@@ -106,7 +108,8 @@ async function addLink(url){
  if(board!=='All'&&board!==got()?.board){board='All';keep('wlBoard',board)}draw()
  try{await store.call('check',{id:r.id})}catch{}
  busyIds.delete(r.id);await store.poll();draw();swing(r.id)
- const i=got();if(i)toast(num(i.price)?`Saved at ${gbp(i.price)}`:`Saved. ${i.shop} didn't show a price, so tap it to add one.`)
+ const i=got();if(i&&!i.size&&!fillSize(i,sizes)&&i.sizes?.length>1&&!document.querySelector('dialog[open]')){viewing=i.id;sheet();$('view').showModal()}
+ if(i)toast(num(i.price)?`Saved at ${gbp(i.price)}`:`Saved. ${i.shop} didn't show a price, so tap it to add one.`)
 }
 $('f').addEventListener('submit',async e=>{e.preventDefault();const bad=(t,x)=>{$('err').textContent=t;$('err').hidden=false;$(x).focus()}
  const raw=$('url').value.trim(),url=raw?link(raw):'';if(raw&&!url)return bad("That link doesn't look right. Copy it from the shop's page again.",'url')
@@ -117,7 +120,8 @@ $('f').addEventListener('submit',async e=>{e.preventDefault();const bad=(t,x)=>{
  const o={name,autoName:false,url,shop:url===(old?.url||'')?old?.shop||'':'',board:$('board').value.trim(),size:$('size').value.trim(),waitUntil:w==='keep'?old?.waitUntil||null:+w?new Date(Date.now()+w*864e5).toISOString():null}
  if(!old||p!==old.price){o.price=p;if(p!=null){o.history=[...(old?.history||[]),{d:now,p}].slice(-90);if(!num(old?.savedPrice))o.savedPrice=p}}
  if(old&&url!==old.url)Object.assign(o,{checkedAt:null,checkNote:null,stock:null,sizeStock:null,nudge:null,was:null,savedPrice:p,history:p!=null?[{d:now,p}]:[]});else if(old&&o.size!==old.size)o.sizeStock=null
- if(old&&url!==old.url)Object.assign(o,{image:null,sizes:[],same:null,elsewhere:null,elsewhereOnce:null})
+ if(o.size!==(old?.size||''))o.sizeFrom='me'
+ if(old&&url!==old.url)Object.assign(o,{image:null,sizes:[],levels:null,same:null,elsewhere:null,elsewhereOnce:null})
  const target=old?ref(old.id):db.collection('items').doc()
  $('save').disabled=true
  const ok=await write(()=>old?target.update(o):target.set({...o,addedAt:now}));$('save').disabled=false
@@ -131,7 +135,7 @@ $('mysizes').onclick=()=>{for(const k of SIZES)$('z-'+k).value=sizes[k]||'';$('s
 $('zf').addEventListener('submit',async e=>{e.preventDefault();if(await write(()=>db.doc('settings/main').set({sizes:Object.fromEntries(SIZES.map(k=>[k,$('z-'+k).value.trim()]))}))){$('sizes').close();toast('Sizes saved')}})
 $('sort').onchange=()=>{sort=$('sort').value;keep('wlSort',sort);draw()}
 document.querySelector('main').addEventListener('click',e=>{codeClick(e);const f=e.target.closest('[data-fav]')?.dataset.fav;if(f)return write(()=>ref(f).update({fav:!items.find(x=>x.id===f)?.fav}));const b=e.target.closest('[data-board]'),v=e.target.closest('[data-view]'),c=e.target.closest('[data-clear]');if(v){viewing=v.dataset.view;sheet();$('view').showModal();const i=items.find(x=>x.id===viewing);if(i&&!busyIds.has(i.id)&&!i.checkNote&&!(Date.now()-Date.parse(i.checkedAt)<36e5))recheck(i)}if(b){board=b.dataset.board;keep('wlBoard',board);draw()}if(c)write(()=>ref(c.dataset.clear).update({[c.dataset.k]:null}))})
-$('sheet').addEventListener('click',async e=>{codeClick(e);const z=e.target.closest('[data-size]')?.dataset.size;if(z!=null){const it=items.find(x=>x.id===viewing);if(it&&await write(()=>ref(it.id).update({size:it.size===z?'':z,sizeStock:null})))recheck(items.find(x=>x.id===viewing));return}const a=e.target.closest('[data-act]')?.dataset.act,i=items.find(x=>x.id===viewing);if(!a)return;if(a==='close')return $('view').close();if(!i)return
+$('sheet').addEventListener('click',async e=>{codeClick(e);const z=e.target.closest('[data-size]')?.dataset.size;if(z!=null){const it=items.find(x=>x.id===viewing);if(it&&await write(()=>ref(it.id).update({size:it.size===z?'':z,sizeFrom:'me',sizeStock:it.size===z?null:it.levels?.[z]??null})))recheck(items.find(x=>x.id===viewing));return}const a=e.target.closest('[data-act]')?.dataset.act,i=items.find(x=>x.id===viewing);if(!a)return;if(a==='close')return $('view').close();if(!i)return
  if(a==='check')return recheck(i)
  if(a==='target'){const s=$('target').value.trim(),t=s?money(s):null;if(Number.isNaN(t))return toast('Write the target as a number, like 30.');$('target').blur();if(await write(()=>ref(i.id).update({target:t})))toast(t==null?'Target removed':num(i.price)&&i.price<=t?'It is already that price or less':`You'll hear when it reaches ${gbp(t)}`);return sheet()}
  if(a==='edit'){$('view').close();return openEdit(i)}
@@ -173,7 +177,7 @@ function start(){
  $('gate').hidden=true;$('app').hidden=$('more').hidden=false
  alerts()
  if(begun){takeShared();return store.poll()}begun=true
- store.onChange(s=>{items=s.items;codes=s.codes;limit=s.limit;sizes=s.sizes;ready=true;draw()},e=>{if(e.code==='code'){store.setCode('');return gate()}if(!ready){$('state').hidden=false;$('state').textContent="Can't reach your list right now. It will appear when the connection is back."}})
+ store.onChange(s=>{items=s.items;codes=s.codes;limit=s.limit;sizes=s.sizes;ready=true;draw();fillSizes()},e=>{if(e.code==='code'){store.setCode('');return gate()}if(!ready){$('state').hidden=false;$('state').textContent="Can't reach your list right now. It will appear when the connection is back."}})
  takeShared()
 }
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{})
