@@ -42,8 +42,17 @@ small,.soft{color:var(--soft);font-size:14px}
 .pair{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 8px}.pair b,.pair s{font-weight:600;font-variant-numeric:tabular-nums}#sheet .pair{justify-content:flex-start}#sheet .pair small{min-width:7em}
 .price{font-size:29px;font-weight:800;font-variant-numeric:tabular-nums}.price.low,.drop{color:var(--pink)}s{color:var(--soft)}.drop{font-weight:700}
 .stamp{position:absolute;z-index:1;right:9px;top:44px;rotate:9deg;background:var(--pink);color:light-dark(#fff,#2a0a1e);font:800 15px/1 Gabarito,sans-serif;border-radius:999px;padding:8px 11px}
-.ticket{grid-column:1/-1;position:relative;display:grid;gap:12px;background:var(--tag);border-radius:14px;padding:18px}#sheet .ticket{background:var(--wash)}#sheet .ticket button:not(.main){background:var(--tag)}
-.code{font-size:28px;user-select:all;margin-top:3px}
+.strung{display:grid;grid-template-rows:1fr auto;transform-origin:50% -27px}.strung:has(>.go){animation:swing 1.5s ease-out}.strung:has(>.busy){animation:sway 1s ease-in-out infinite alternate}.strung>.swing{animation:none}
+/* A discount code hangs off the bottom of the tag like a tear-off stub. */
+.stub{position:relative;display:grid;gap:2px;width:100%;padding:11px 13px 12px;text-align:left;font-size:14px;line-height:1.3;border-radius:0 0 16px 16px;background:var(--sea);border-top:2px dashed var(--bg)}
+.stub small{color:inherit;white-space:nowrap;font-weight:500}.stubcode{display:flex;align-items:center;justify-content:space-between;gap:8px;font:800 19px/1.1 Gabarito,sans-serif;overflow-wrap:anywhere}
+.stub svg,.copy svg{flex:none;width:19px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.codenote{grid-column:1/-1}
+.shopcodes{grid-column:1/-1;background:var(--tag);border-radius:16px;padding:16px 18px 8px}.shopcodes>h3{font-size:22px}#sheet .shopcodes{padding:0;border-radius:0}#sheet .shopcodes>h3{font-size:17px}
+.shopcodes ul{list-style:none;margin:8px 0 0;padding:0}.shopcodes li{display:grid;gap:4px;padding:12px 0 8px;border-top:2px dashed var(--line)}
+.offer{width:100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px}.offer b{flex:1 1 130px}
+.copy{display:inline-flex;align-items:center;gap:9px;min-height:44px;padding:0 14px;border-radius:12px;background:var(--sea);font:800 18px/1 Gabarito,sans-serif;text-decoration:none}.copy.sale{background:var(--wash);font:600 16px/1 Figtree,sans-serif}
+.strung:has(>.stub) .face{border-radius:16px 16px 0 0}.fine{display:flex;align-items:center;gap:14px}.fine small{flex:1}.shopcodes .plain{flex:none;font-size:14px;padding:0;color:var(--soft)}
 .empty{grid-column:1/-1;background:var(--tag);border-radius:18px;padding:30px 22px;display:grid;gap:12px;justify-items:start}
 #add{position:fixed;z-index:2;bottom:calc(16px + env(safe-area-inset-bottom,0px));left:50%;translate:-50%;min-height:58px;width:min(calc(100% - 32px),420px);font-size:18px;box-shadow:0 5px 20px #06373a59}
 .stock{font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:6px;color:var(--soft)}.stock::before{content:"";width:9px;height:9px;border-radius:50%;border:2px solid currentColor}.stock.in::before{background:currentColor}.stock.in{color:var(--deep)}.stock.low{color:var(--pink)}.stock.low::before{background:linear-gradient(90deg,currentColor 50%,#0000 50%)}

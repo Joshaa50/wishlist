@@ -41,7 +41,7 @@ The stock line goes by the item's `size`; with none picked it names the sold-out
 
 Each item keeps its price changes in `history`. `docs/history.js` turns them into the chart and the "Is it a good price?" note, which won't judge a price until there are 14 days of checks.
 
-Discount codes and shop sales are added separately to `wl_codes` with their source. A sale has an empty `code`. They are never tested at checkout.
+Discount codes and shop sales are added separately to `wl_codes` with their source. A sale has an empty `code`. They are never tested at checkout. `docs/codes.js` shows them: a code goes on the card of every item from its shop, except on reduced items when its terms rule out sale items.
 
 ## Cheaper elsewhere
 
