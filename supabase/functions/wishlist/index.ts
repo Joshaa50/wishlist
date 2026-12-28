@@ -2,6 +2,7 @@ import postgres from 'npm:postgres@3.4.5'
 import webpush from 'npm:web-push@3.6.7'
 import { betterStock, boardFor, linkIn, nameFor, newsFor, originalPrice, parseProduct, safeUrl, shopFor, shopifyUrl } from './parse.js'
 import { identity, sameProduct } from './elsewhere.js'
+import { codeId, codesIn, NOT_FOR_CODES, productLinks, SHOPS } from './search.js'
 
 // Deployed with verify_jwt off: every request must carry the list's private code or the scheduler's secret.
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { max: 2, prepare: false })
@@ -65,20 +66,73 @@ async function readShop(url: string, size: string) {
   return { url: at, same: identity(html, shopFor(at), found.price, size), found: { ...betterStock(found, html, at, size, own), original: originalPrice(html, at, found.price, own) } }
 }
 
-type Other = { url: string; for?: string; at?: string; price?: number; stock?: string | null; by?: string; shop?: string }
+type Found = { url: string; title: string; content: string }
+/** Searches the web with Tavily, which needs no account for light use. Only product and shop names are sent. Null when it is busy. */
+async function search(query: string, more: Record<string, unknown>): Promise<Found[] | null> {
+  const key = Deno.env.get('TAVILY_API_KEY')
+  try {
+    const r = await fetch('https://api.tavily.com/search', { method: 'POST', signal: AbortSignal.timeout(20000), headers: { 'content-type': 'application/json', ...(key ? { authorization: `Bearer ${key}` } : { 'x-tavily-access-mode': 'keyless' }) }, body: JSON.stringify({ query, search_depth: 'basic', ...more }) })
+    if (r.ok) return (await r.json()).results ?? []
+    console.error('search failed', r.status)
+    await r.body?.cancel()
+  } catch (e) { console.error('search failed', e) }
+  return null
+}
+
+type Other = { url: string; for?: string; at?: string; price?: number; stock?: string | null; by?: string; shop?: string; why?: string }
+const HOUR = 36e5
+/** Looks for an item at other shops: a web search once a week, then each page found, at most once an hour. */
+async function others(id: string) {
+  const item = (await sql`select data from wl_items where id = ${id}`)[0]?.data, same = item?.same
+  if (!same?.code || item.bought) return { searched: true }
+  let searched = true
+  if (item.elsewhereFor !== same.code || !(Date.now() - Date.parse(item.elsewhereSearched ?? '') < 7 * 24 * HOUR)) {
+    const found = await search(`${same.brand} ${same.name.replace(same.brand, '').trim()} UK`, { include_domains: SHOPS, max_results: 15 })
+    searched = !!found
+    if (found) {
+      const had: Other[] = Array.isArray(item.elsewhere) ? item.elsewhere : [], shops = new Set(had.map((o) => shopFor(o.url)))
+      const fresh = productLinks(found, same, item.shop).filter((url) => !shops.has(shopFor(url))).map((url) => ({ url }))
+      await patchItem(id, { elsewhere: [...had, ...fresh].slice(0, 6), elsewhereSearched: now(), elsewhereFor: same.code })
+    }
+  }
+  await readOthers(id, same)
+  return { searched }
+}
+
+/** Looks for new codes at the shops on the list, each at most every six hours. */
+async function findCodes() {
+  const shops = (await sql`select distinct data->>'shop' shop from wl_items where data->>'bought' is null and data->>'shop' <> ''`).map((r) => r.shop as string).slice(0, 8)
+  const seen = (await config('code_search')) ?? {}, due = shops.filter((s) => !(Date.now() - Date.parse(seen[s] ?? '') < 6 * HOUR))
+  const known = new Set((await sql`select data->>'shop' shop, data->>'code' code from wl_codes`).map((c) => codeId(c.shop, c.code ?? '')))
+  let added = 0, failed = 0
+  await Promise.all(due.map(async (shop) => {
+    const found = await search(`${shop} discount code UK ${new Date().toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}`, { exclude_domains: NOT_FOR_CODES, max_results: 8, time_range: 'month' })
+    if (!found) { failed++; return }
+    seen[shop] = now()
+    for (const c of codesIn(found, shop)) {
+      const key = codeId(shop, c.code)
+      if (known.has(key)) continue
+      const data = { shop, ...c, terms: null, who: null, sharedAt: null, foundAt: now(), expires: null, isNew: true }
+      added += (await sql`insert into wl_codes (id, data, notified) values (${key}, ${sql.json(data)}, true) on conflict do nothing returning id`).length
+    }
+  }))
+  await sql`insert into wl_config values ('code_search', ${sql.json(seen)}) on conflict (key) do update set value = excluded.value`
+  return { added, failed }
+}
+
 /** Reads the other shops' links saved for an item. Only a page that sells the same product gets a price; the rest stay blank. */
 async function readOthers(id: string, same: NonNullable<ReturnType<typeof identity>>) {
   const saved = (await sql`select data->'elsewhere' e from wl_items where id = ${id}`)[0]?.e
   const all: Other[] = (Array.isArray(saved) ? saved : []).filter((o) => safeUrl(o?.url)).slice(0, 6)
-  const due = (o: Other) => o.for !== same.code || !(Date.now() - Date.parse(o.at ?? '') < 6 * 36e5)
+  const due = (o: Other) => o.for !== same.code || !(Date.now() - Date.parse(o.at ?? '') < HOUR)
   if (!all.some(due)) return
   const next = await Promise.all(all.map(async (o) => {
     if (!due(o)) return o
     const blank = { url: o.url, shop: shopFor(o.url), for: same.code, at: now() }
     try {
       const page = await open(o.url), hit = page.note === undefined ? sameProduct(page.html, same) : null
-      return hit ? { ...blank, ...hit } : blank
-    } catch { return blank }
+      return hit ? { ...blank, ...hit } : { ...blank, why: page.note === undefined ? 'no match' : 'not readable' }
+    } catch { return { ...blank, why: 'not readable' } }
   }))
   await patchItem(id, { elsewhere: next })
 }
@@ -104,7 +158,6 @@ async function check(id: string) {
   if (news) patch.nudge = { ...news, at: now() }
   patch.same = res.same ?? null
   await patchItem(id, patch)
-  if (res.same) try { await readOthers(id, res.same) } catch (e) { console.error('other shops', e) }
   return news
 }
 
@@ -211,6 +264,10 @@ Deno.serve(async (req) => {
       case 'check':
         await check(id)
         return reply({ ok: true })
+      case 'others':
+        return reply(await others(id))
+      case 'codes':
+        return reply(await findCodes())
       case 'subscribe':
         if (!safeUrl(body.sub?.endpoint)) return reply({ error: 'request' }, 400)
         await sql`insert into wl_subs (endpoint, sub) values (${body.sub.endpoint}, ${sql.json(body.sub)}) on conflict (endpoint) do update set sub = excluded.sub`

@@ -1,4 +1,4 @@
-const CACHE = 'wishlist-v17'
+const CACHE = 'wishlist-v18'
 const SHELL = ['./', './style.css', './app.js', './store.js', './codes.js', './elsewhere.js', './history.js', './outfits.js', './sizes.js', './manifest.webmanifest', './icons/icon-192.png']
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())))
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())))
