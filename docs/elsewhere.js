@@ -1,0 +1,17 @@
+// The same product at other shops. The backend only gives a price to a page it has matched.
+const num = (v) => typeof v === 'number' && isFinite(v)
+const FRESH = 3 * 864e5
+const matched = (i) => (Array.isArray(i.elsewhere) ? i.elsewhere : []).filter((o) => i.same?.code && o.for === i.same.code && num(o.price) && /^https:\/\//.test(o.url || '') && Date.now() - Date.parse(o.at) < FRESH)
+
+/** Other shops selling it for less right now, cheapest first. */
+export const cheaper = (i) => (i.bought || !num(i.price) ? [] : matched(i).filter((o) => o.stock !== 'out' && o.price < i.price).sort((a, b) => a.price - b.price))
+
+export function elsewhere(i, { esc, gbp, when }) {
+  if (i.bought || !i.same?.code) return ''
+  const less = cheaper(i), seen = matched(i)
+  const names = [...new Set(seen.map((o) => o.shop))].join(', ')
+  const rows = less.map((o) => `<li><a class="shop" href="${esc(o.url)}" target="_blank" rel="noopener">${esc(gbp(o.price))} at ${esc(o.shop)}</a><p class="soft">${esc(gbp(i.price - o.price))} less. Price from ${esc(o.shop)}'s own page, ${esc(when(o.at))}. ${o.by === 'barcode' ? 'Same barcode.' : 'Same brand, name and size.'}</p></li>`).join('')
+  const none = names ? `Nowhere cheaper right now. Looked at ${names}.` : 'No match at another shop yet. New items are looked up once a day.'
+  const find = `https://www.google.com/search?udm=28&q=${encodeURIComponent([i.same.brand, i.name, i.same.amount && i.size ? i.size : ''].filter(Boolean).join(' '))}`
+  return `<div><h3>At other shops</h3>${rows ? `<ul class="others">${rows}</ul><p class="soft">Delivery may cost extra.</p>` : `<p class="soft">${esc(none)}</p>`}<a href="${esc(find)}" target="_blank" rel="noopener">Search Google Shopping</a></div>`
+}

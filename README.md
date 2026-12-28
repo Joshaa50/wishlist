@@ -35,3 +35,9 @@ Stock comes from the same places: `betterStock` uses a shop's own counts or per-
 Each item keeps its price changes in `history`. `docs/history.js` turns them into the chart and the "Is it a good price?" note, which won't judge a price until there are 14 days of checks.
 
 Discount codes and shop sales are added separately to `wl_codes` with their source. A sale has an empty `code`. They are never tested at checkout.
+
+## Cheaper elsewhere
+
+Works for brands that several shops sell. It needs a barcode on the item's own page, and skips a shop's own brand. `same` on an item holds the brand, barcode and size being priced.
+
+Links to other shops are added to an item's `elsewhere` list as `{ url }` by a daily search. The backend then reads each page itself, twice a day at most, and `sameProduct` in `elsewhere.js` decides whether it is the same product: by barcode, or by brand, name and size when the page has no barcode. A link that can't be read or doesn't match never gets a price, and the site shows nothing for it.

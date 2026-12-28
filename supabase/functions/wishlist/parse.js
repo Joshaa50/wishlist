@@ -1,7 +1,7 @@
 // Reads name, price, photo and stock from a shop page's schema.org product data.
-const list = (v) => (v == null ? [] : Array.isArray(v) ? v : [v])
+export const list = (v) => (v == null ? [] : Array.isArray(v) ? v : [v])
 const isType = (o, t) => list(o?.['@type']).includes(t)
-const decode = (s) =>
+export const decode = (s) =>
   String(s ?? '')
     .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n))
     .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
@@ -17,7 +17,7 @@ export function sizeMatches(wanted, variant) {
   return want.length > 0 && want.every((w) => have.includes(w))
 }
 
-function products(html) {
+export function products(html) {
   const found = []
   for (const [, raw] of html.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
     let json

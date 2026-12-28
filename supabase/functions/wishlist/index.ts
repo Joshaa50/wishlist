@@ -1,6 +1,7 @@
 import postgres from 'npm:postgres@3.4.5'
 import webpush from 'npm:web-push@3.6.7'
 import { betterStock, boardFor, linkIn, nameFor, newsFor, originalPrice, parseProduct, safeUrl, shopFor, shopifyUrl } from './parse.js'
+import { identity, sameProduct } from './elsewhere.js'
 
 // Deployed with verify_jwt off: every request must carry the list's private code or the scheduler's secret.
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { max: 2, prepare: false })
@@ -42,19 +43,44 @@ async function shopifyData(url: string, html: string) {
   return null
 }
 
-async function readShop(url: string, size: string) {
+/** A shop's page, following its redirects, or a note saying why it can't be read. */
+async function open(url: string): Promise<{ url: string; html: string; note?: undefined } | { note: string }> {
   let next = safeUrl(url)
   for (let hop = 0; next && hop < 5; hop++) {
     const r = await get(next)
     const to = r.headers.get('location')
     if (r.status >= 300 && r.status < 400 && to) { await r.body?.cancel(); next = safeUrl(new URL(to, next).href); continue }
     if (!r.ok) { await r.body?.cancel(); return { note: r.status === 404 || r.status === 410 ? "The shop's page has gone, so it may be discontinued." : "This shop blocks automatic price checks, so have a look on its site." } }
-    const html = await r.text(), found = parseProduct(html, size)
-    if (!found) return { note: "Couldn't find a price on the shop's page." }
-    const own = await shopifyData(next, html)
-    return { url: next, found: { ...betterStock(found, html, next, size, own), original: originalPrice(html, next, found.price, own) } }
+    return { url: next, html: await r.text() }
   }
   return { note: "That link can't be checked." }
+}
+
+async function readShop(url: string, size: string) {
+  const page = await open(url)
+  if (page.note !== undefined) return { note: page.note }
+  const { html, url: at } = page, found = parseProduct(html, size)
+  if (!found) return { note: "Couldn't find a price on the shop's page." }
+  const own = await shopifyData(at, html)
+  return { url: at, same: identity(html, shopFor(at), found.price, size), found: { ...betterStock(found, html, at, size, own), original: originalPrice(html, at, found.price, own) } }
+}
+
+type Other = { url: string; for?: string; at?: string; price?: number; stock?: string | null; by?: string; shop?: string }
+/** Reads the other shops' links saved for an item. Only a page that sells the same product gets a price; the rest stay blank. */
+async function readOthers(id: string, same: { code: string; brand: string; name: string; amount: string | null }) {
+  const saved = (await sql`select data->'elsewhere' e from wl_items where id = ${id}`)[0]?.e
+  const all: Other[] = (Array.isArray(saved) ? saved : []).filter((o) => safeUrl(o?.url)).slice(0, 6)
+  const due = (o: Other) => o.for !== same.code || !(Date.now() - Date.parse(o.at ?? '') < 6 * 36e5)
+  if (!all.some(due)) return
+  const next = await Promise.all(all.map(async (o) => {
+    if (!due(o)) return o
+    const blank = { url: o.url, shop: shopFor(o.url), for: same.code, at: now() }
+    try {
+      const page = await open(o.url), hit = page.note === undefined ? sameProduct(page.html, same) : null
+      return hit ? { ...blank, ...hit } : blank
+    } catch { return blank }
+  }))
+  await patchItem(id, { elsewhere: next })
 }
 
 const patchItem = (id: string, patch: Record<string, unknown>) => sql`update wl_items set data = data || ${sql.json(patch as never)}, updated_at = now() where id = ${id}`
@@ -76,7 +102,9 @@ async function check(id: string) {
   if (typeof item.savedPrice !== 'number') patch.savedPrice = f.price
   if (item.price !== f.price || !history.length) patch.history = [...history, { d: now(), p: f.price }].slice(-90)
   if (news) patch.nudge = { ...news, at: now() }
+  patch.same = res.same ?? null
   await patchItem(id, patch)
+  if (res.same) try { await readOthers(id, res.same) } catch (e) { console.error('other shops', e) }
   return news
 }
 
