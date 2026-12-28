@@ -10,7 +10,7 @@ const words = (s) => String(s ?? '').toLowerCase().split(/[\s\-/|,]+/).filter(Bo
 
 // The parts of a label that are a size, so "S - Regular" is only ever compared by its S.
 const marks = (s) => words(s).filter((w) => /^(\d*x*[sml]|\d+(\.\d+)?[a-z]{0,2})$/.test(w))
-const kindOf = (item) => (item.board === 'Skincare' ? null : TYPES.find(([, re]) => re.test(item.name ?? ''))?.[0] ?? null)
+export const kindOf = (item) => (item.board === 'Skincare' ? null : TYPES.find(([, re]) => re.test(item.name ?? ''))?.[0] ?? null)
 const offeredBy = (item) => (Array.isArray(item.sizes) ? item.sizes : [])
 
 /** The shop's own label for a size, or '' when it isn't certain. Never converts between S/M/L and numbers. */
