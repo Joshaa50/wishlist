@@ -67,7 +67,7 @@ async function readShop(url: string, size: string) {
 
 type Other = { url: string; for?: string; at?: string; price?: number; stock?: string | null; by?: string; shop?: string }
 /** Reads the other shops' links saved for an item. Only a page that sells the same product gets a price; the rest stay blank. */
-async function readOthers(id: string, same: { code: string; brand: string; name: string; amount: string | null }) {
+async function readOthers(id: string, same: NonNullable<ReturnType<typeof identity>>) {
   const saved = (await sql`select data->'elsewhere' e from wl_items where id = ${id}`)[0]?.e
   const all: Other[] = (Array.isArray(saved) ? saved : []).filter((o) => safeUrl(o?.url)).slice(0, 6)
   const due = (o: Other) => o.for !== same.code || !(Date.now() - Date.parse(o.at ?? '') < 6 * 36e5)

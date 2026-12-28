@@ -138,7 +138,7 @@ export function boardFor(url, text = '') {
   return (shop ?? WORD_BOARD.find(([re]) => re.test(words)))?.[1] ?? ''
 }
 
-const SHOP_NAME = { spacenk: 'Space NK', oneractive: 'Oner Active', swtactive: 'SWT Active', sweatybetty: 'Sweaty Betty', asos: 'ASOS', hm: 'H&M' }
+const SHOP_NAME = { spacenk: 'Space NK', oneractive: 'Oner Active', swtactive: 'SWT Active', sweatybetty: 'Sweaty Betty', asos: 'ASOS', hm: 'H&M', lookfantastic: 'LOOKFANTASTIC', cultbeauty: 'Cult Beauty', johnlewis: 'John Lewis', beautybay: 'Beauty Bay' }
 /** The shop's name, from its web address. */
 export function shopFor(url) {
   const host = new URL(url).hostname.replace(/^(www\d?|shop|store|m)\.(?=.+\.)/, '').split('.')
