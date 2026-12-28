@@ -34,7 +34,7 @@ const pic=i=>/^https:\/\//.test(i.image||'')?`<img class="photo" src="${esc(i.im
 const status=i=>i.bought?`Bought ${day(i.bought.at)}`:waiting(i)?`Waiting until ${day(i.waitUntil)}`:''
 function draw(){
  if(!ready)return
- $('state').hidden=true;$('bar').hidden=$('budget').hidden=false
+ $('state').hidden=true;$('add').hidden=$('budget').hidden=false
  const sp=spent(),mon=new Date().toLocaleDateString('en-GB',{month:'long'})
  $('budget').innerHTML=num(limit)?`<b>${esc(gbp(Math.abs(limit-sp)))} ${sp>limit?'over':'left'}</b> for ${mon}, ${esc(gbp(sp))} of ${esc(gbp(limit))} spent<span class="bar"><i class="${sp>limit?'over':''}" style="width:${limit?Math.min(100,sp/limit*100):100}%"></i></span>`:`<u>Set a monthly budget</u>${sp?` (${esc(gbp(sp))} spent in ${mon})`:''}`
  const ns=items.filter(i=>!i.bought).flatMap(i=>[...(i.nudge?.text?[[i,i.nudge.text,'nudge']]:[]),...(waited(i)?[[i,`You waited it out. Still want ${i.name}?`,'waitUntil']]:[])])
@@ -49,7 +49,7 @@ function draw(){
  const age=(a,b)=>String(b.addedAt).localeCompare(String(a.addedAt))
  L.sort((a,b)=>board==='Bought'?String(b.bought.at).localeCompare(String(a.bought.at)):sort==='new'?age(a,b):sort==='low'?(num(a.price)?a.price:1e9)-(num(b.price)?b.price:1e9):off(b)-off(a)||age(a,b))
  $('sortrow').hidden=!L.length;$('count').textContent=`${L.length} ${L.length===1?'thing':'things'}`
- $('list').innerHTML=L.map(tagHtml).join('')||`<div class="empty"><h2>${items.length?'Nothing here yet':'Seen something you like?'}</h2><p>${board==='Bought'?'Things you mark as bought will show up here.':'In the shop, tap Share, then Copy. Come back here and tap Paste a shop link. The name, price and photo fill themselves in.'}</p></div>`}
+ $('list').innerHTML=L.map(tagHtml).join('')||`<div class="empty"><h2>${items.length?'Nothing here yet':'Seen something you like?'}</h2><p>${board==='Bought'?'Things you mark as bought will show up here.':'Tap Save something and paste a link from a shop. The name, price and photo fill themselves in.'}</p></div>`}
  $('boards').innerHTML=boards().map(b=>`<option value="${esc(b)}">`).join('')
  if(viewing&&$('view').open&&document.activeElement?.id!=='target')sheet()
 }
@@ -125,8 +125,6 @@ $('f').addEventListener('submit',async e=>{e.preventDefault();const bad=(t,x)=>{
 if(navigator.clipboard?.readText)$('paste').hidden=false
 $('paste').onclick=async()=>{try{$('url').value=(await navigator.clipboard.readText()).trim();if($('fields').hidden&&link($('url').value))$('f').requestSubmit()}catch{$('url').focus()}}
 $('cancel').onclick=()=>$('edit').close();$('mcancel').onclick=()=>$('money').close();$('add').onclick=()=>openEdit()
-// The quickest way in: copy a link in the shop, then one tap here.
-$('quick').onclick=async()=>{let t='';try{t=await navigator.clipboard.readText()}catch{return openEdit()}const u=link(t);if(u)return addLink(u);openEdit();$('err').textContent='There is no link copied yet. In the shop, tap Share, then Copy.';$('err').hidden=false}
 $('budget').onclick=()=>{$('limit').value=num(limit)?limit:'';$('merr').hidden=true;$('money').showModal()}
 $('mf').addEventListener('submit',async e=>{e.preventDefault();const s=$('limit').value.trim(),v=s?money(s):null;if(Number.isNaN(v)){$('merr').textContent='Write the amount as a number, like 150.';$('merr').hidden=false;return}if(await write(()=>db.doc('settings/main').set({limit:v})))$('money').close()})
 $('mysizes').onclick=()=>{for(const k of SIZES)$('z-'+k).value=sizes[k]||'';$('sizes').showModal()};$('zcancel').onclick=()=>$('sizes').close()
@@ -159,7 +157,7 @@ $('tipgo').onclick=()=>$('more').click();$('tipno').onclick=()=>{keep('wlTip2','
 if(navigator.standalone)$('getit').href=new URL('./get.html',location.href).href.replace('https:','x-safari-https:')
 function showPhone(p){for(const k of ['iphone','android']){$('for-'+k).hidden=k!==p;$('pick-'+k).setAttribute('aria-pressed',k===p)}}
 $('share').addEventListener('click',async e=>{const p=e.target.closest('[data-phone]'),c=e.target.closest('[data-give]');if(p)showPhone(p.dataset.phone);if(c)try{await navigator.clipboard.writeText(c.dataset.give==='code'?store.code():API);c.textContent='Copied';setTimeout(()=>c.textContent='Copy '+c.dataset.give,2500)}catch{toast('Copying is blocked here.')}if(e.target.closest('#shclose'))$('share').close()})
-const gate=()=>{$('app').hidden=$('bar').hidden=true;$('gate').hidden=false}
+const gate=()=>{$('app').hidden=$('add').hidden=true;$('gate').hidden=false}
 async function alerts(){
  const can='serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window
  let sub=null;if(can){try{sub=await(await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription()}catch{}}

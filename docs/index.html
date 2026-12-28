@@ -33,7 +33,7 @@
 </div>
 </div>
 </main>
-<div id="bar" hidden><button id="quick" class="main">Paste a shop link</button><button id="add" aria-label="Other ways to save">More</button></div>
+<button id="add" class="main" hidden>Save something</button>
 <div id="toast" role="status" hidden></div>
 <dialog id="edit" aria-labelledby="et"><form id="f" novalidate>
 <h2 id="et">Save something</h2>
@@ -47,17 +47,13 @@
 </div>
 <p id="err" role="alert" hidden></p>
 <div class="acts"><button type="button" id="cancel">Cancel</button><button class="main" id="save">Save</button></div>
-<button type="button" id="howto">How to save from a shop</button>
+<button type="button" id="howto">Set up sharing from shops</button>
 <button type="button" class="plain" id="hand">No link? Add it by hand</button>
 </form></dialog>
-<dialog id="share" aria-labelledby="sht"><div class="sheet"><h2 id="sht">Save from a shop</h2>
-<ol class="steps">
-<li>In the shop, tap <b>Share</b>, then <b>Copy</b>.</li>
-<li>Open Wishlist and tap <b>Paste a shop link</b>. If a small Paste bubble pops up, tap it.</li></ol>
-<p>That's it. There's nothing to set up or download.</p>
-<details><summary>Want to skip copying? Add Wishlist to the Share menu</summary>
+<dialog id="share" aria-labelledby="sht"><div class="sheet"><h2 id="sht">Share straight from a shop</h2>
+<p>Set this up once. After that, tap Share on any item in a shop, choose Wishlist, and it saves.</p>
 <div class="acts"><button data-phone="iphone" id="pick-iphone">iPhone</button><button data-phone="android" id="pick-android">Android</button></div>
-<div id="for-iphone"><p>You set this up once, and it takes about a minute.</p><a class="shop" id="getit" href="./get.html" target="_blank" rel="noopener">Show me how</a>
+<div id="for-iphone"><a class="shop" id="getit" href="./get.html" target="_blank" rel="noopener">Show me how</a>
 <details><summary>Make the shortcut by hand instead</summary><ol class="steps">
 <li>Open the <b>Shortcuts</b> app and tap <b>+</b>. Name the shortcut <b>Wishlist</b>.</li>
 <li>Tap the <b>ⓘ</b> and turn on <b>Show in Share Sheet</b>. In the box that says what it receives, choose only <b>URLs</b>.</li>
@@ -71,7 +67,6 @@
 <li>Open Wishlist from its new icon and enter your code if it asks.</li>
 <li>In a shop, tap <b>Share</b> and choose <b>Wishlist</b>.</li></ol>
 <p class="soft">Added it before and can't see it in the Share menu? Remove the icon and install it again. Your list is safe.</p></div>
-</details>
 <button class="plain" id="shclose">Close</button></div></dialog>
 <dialog id="alerts" aria-labelledby="at"><div class="sheet"><h2 id="at">Phone alerts</h2><p id="ainfo"></p><ol class="steps" id="ahome" hidden><li>Open this page in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>.</li><li>Open Wishlist from the new icon and enter your code.</li><li>Tap <b>Alerts</b>, then <b>Turn on alerts</b>.</li></ol><button class="main" id="aon" hidden>Turn on alerts</button><button class="main" id="atest" hidden>Send a test alert</button><button id="aoff" hidden>Turn off alerts on this phone</button><button class="plain" id="aclose">Close</button></div></dialog>
 <dialog id="view"><div class="sheet" id="sheet"></div></dialog>
