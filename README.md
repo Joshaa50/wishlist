@@ -28,4 +28,6 @@ The price before a sale isn't in that data, so `originalPrice` reads it from eac
 
 Stock comes from the same places: `betterStock` uses a shop's own counts or per-size data when it has them, and 10 or fewer counts as low.
 
+Each item keeps its price changes in `history`. `docs/history.js` turns them into the chart and the "Is it a good price?" note, which won't judge a price until there are 14 days of checks.
+
 Discount codes and shop sales are added separately to `wl_codes` with their source. A sale has an empty `code`. They are never tested at checkout.
