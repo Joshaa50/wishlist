@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { barcode, identity, sameCode, sameProduct } from '../supabase/functions/wishlist/elsewhere.js'
-import { cheaper, elsewhere } from '../docs/elsewhere.js'
+import { cheaper, elsewhere, extraLine } from '../docs/elsewhere.js'
 
 const page = (o) => `<script type="application/ld+json">${JSON.stringify(o)}</script>`
 const offer = (price, stock = 'InStock', cur = 'GBP') => ({ '@type': 'Offer', price, priceCurrency: cur, availability: `https://schema.org/${stock}` })
@@ -46,9 +46,14 @@ const item = { name: 'Eye <b>', shop: 'Space NK', price: 30, same, elsewhere: [o
 const tools = { esc: (s) => String(s).replace(/</g, '&lt;'), gbp: (n) => '£' + n.toFixed(2), when: () => 'today' }
 test('shows only cheaper, fresh, in-stock matches for the right size', () => {
   assert.equal(cheaper(item).length, 1)
-  assert.equal(cheaper({ ...item, elsewhere: null, elsewhereOnce: [o] }).length, 1)
   for (const bad of [{ price: 30 }, { stock: 'out' }, { for: '1' }, { at: '2026-01-01' }, { price: undefined }, { url: 'javascript:1' }]) assert.equal(cheaper({ ...item, elsewhere: [{ ...o, ...bad }] }).length, 0)
   assert.match(elsewhere(item, tools), /£22\.50 at X[\s\S]*£7\.50 less[\s\S]*Same barcode/)
   assert.match(elsewhere({ ...item, price: 20 }, tools), /Nowhere cheaper/)
   assert.equal(elsewhere({ ...item, same: null }, tools), '')
 })
+test('sums up what else the button found', () => {
+  assert.equal(extraLine([item], [{ added: 2, failed: 0 }, { searched: true }]), ' Eye <b> is cheaper at another shop. 2 new codes to try.')
+  assert.equal(extraLine([], [{ added: 0, failed: 0 }]), ' No new codes.')
+  assert.match(extraLine([], [{ failed: 1 }, { searched: false }]), /try again later/)
+})
+test('links to Amazon search', () => assert.match(elsewhere(item, tools), /amazon\.co\.uk\/s\?k=Kiehl's%20Creamy/))

@@ -1,6 +1,6 @@
 import { API, store } from './store.js'
 import { codesTab, current, newsLine, shopCard, stub } from './codes.js'
-import { cheaper, elsewhere } from './elsewhere.js'
+import { cheaper, elsewhere, extraLine } from './elsewhere.js'
 import { historyHtml, watchChart } from './history.js'
 import { fillSize, sizeNote, stockOf } from './sizes.js'
 import { setUpOutfits, TAB as OUTFITS } from './outfits.js'
@@ -74,12 +74,16 @@ async function updateAll(){
  const label=()=>$('rlabel').textContent=`Checking ${done} of ${todo.length}`;label();draw()
  const queue=[...todo],worker=async()=>{for(let i;i=queue.shift();){try{await store.call('check',{id:i.id})}catch{lost.add(i.id)}busyIds.delete(i.id);done++;label();swing(i.id)}}
  await Promise.all([worker(),worker(),worker()])
+ // Prices are in, so show them, then look at other shops and for codes.
+ try{await store.refresh()}catch{}busyIds.clear();draw()
+ $('rlabel').textContent='Looking at other shops and for codes'
+ const extra=await Promise.all([store.call('codes').catch(()=>({failed:1})),...todo.filter(t=>items.find(i=>i.id===t.id)?.same?.code).map(t=>store.call('others',{id:t.id}).catch(()=>({searched:false})))])
  let ok=true;try{await store.refresh()}catch{ok=false}
- busyIds.clear();draw()
+ draw()
  const now=todo.map(t=>items.find(i=>i.id===t.id)).filter(Boolean),missed=now.filter(i=>lost.has(i.id)||i.checkNote),got=now.filter(i=>!missed.includes(i)),down=got.filter(i=>num(before.get(i.id))&&i.price<before.get(i.id))
  got.forEach(i=>roll(i.id,before.get(i.id),i.price))
  $('result').textContent=!ok?"Couldn't load the new prices. Check your connection and try again.":`${got.length} of ${now.length} ${now.length===1?'price':'prices'} up to date${down.length?`, ${down.length} went down`:''}.${missed.length?` Couldn't read ${missed.map(i=>i.shop?`${i.name} (${i.shop})`:i.name).join(', ')}.`:''}`
- $('result').hidden=false;$('refresh').disabled=false;$('refresh').removeAttribute('aria-busy');$('rlabel').textContent='Update all prices'
+ if(ok)$('result').textContent+=extraLine(now.filter(i=>cheaper(i).length),extra);$('result').hidden=false;$('refresh').disabled=false;$('refresh').removeAttribute('aria-busy');$('rlabel').textContent='Update all prices'
 }
 $('refresh').onclick=updateAll
 async function recheck(i){if(checking||!i?.url||i.bought)return;checking=i.id;sheet();try{await store.call('check',{id:i.id});await store.refresh()}catch{toast("Couldn't check just now. Showing the last price.")}checking=null;if(viewing)sheet()}
@@ -121,7 +125,7 @@ $('f').addEventListener('submit',async e=>{e.preventDefault();const bad=(t,x)=>{
  if(!old||p!==old.price){o.price=p;if(p!=null){o.history=[...(old?.history||[]),{d:now,p}].slice(-90);if(!num(old?.savedPrice))o.savedPrice=p}}
  if(old&&url!==old.url)Object.assign(o,{checkedAt:null,checkNote:null,stock:null,sizeStock:null,nudge:null,was:null,savedPrice:p,history:p!=null?[{d:now,p}]:[]});else if(old&&o.size!==old.size)o.sizeStock=null
  if(o.size!==(old?.size||''))Object.assign(o,{sizeFrom:'me',sizeAt:now})
- if(old&&url!==old.url)Object.assign(o,{image:null,sizes:[],levels:null,same:null,elsewhere:null,elsewhereOnce:null})
+ if(old&&url!==old.url)Object.assign(o,{image:null,sizes:[],levels:null,same:null,elsewhere:null,elsewhereSearched:null})
  const target=old?ref(old.id):db.collection('items').doc()
  $('save').disabled=true
  const ok=await write(()=>old?target.update(o):target.set({...o,addedAt:now}));$('save').disabled=false
