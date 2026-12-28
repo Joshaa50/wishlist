@@ -11,7 +11,7 @@ export function elsewhere(i, { esc, gbp, when }) {
   const less = cheaper(i), seen = matched(i)
   const names = [...new Set(seen.map((o) => o.shop))].join(', ')
   const rows = less.map((o) => `<li><a class="shop" href="${esc(o.url)}" target="_blank" rel="noopener">${esc(gbp(o.price))} at ${esc(o.shop)}</a><p class="soft">${esc(gbp(i.price - o.price))} less. Price from ${esc(o.shop)}'s own page, ${esc(when(o.at))}. ${o.by === 'barcode' ? 'Same barcode.' : 'Same brand, name and size.'}</p></li>`).join('')
-  const none = names ? `Nowhere cheaper right now. Looked at ${names}.` : 'No match at another shop yet. New items are looked up once a day.'
+  const none = names ? `Nowhere cheaper right now. Looked at ${names}.` : 'No match found at another shop yet.'
   const find = `https://www.google.com/search?udm=28&q=${encodeURIComponent([i.same.brand, i.name, i.same.amount && i.size ? i.size : ''].filter(Boolean).join(' '))}`
   return `<div><h3>At other shops</h3>${rows ? `<ul class="others">${rows}</ul><p class="soft">Delivery may cost extra.</p>` : `<p class="soft">${esc(none)}</p>`}<a href="${esc(find)}" target="_blank" rel="noopener">Search Google Shopping</a></div>`
 }

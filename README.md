@@ -40,4 +40,4 @@ Discount codes and shop sales are added separately to `wl_codes` with their sour
 
 Works for brands that several shops sell. It needs a barcode on the item's own page, and skips a shop's own brand. `same` on an item holds the brand, barcode and size being priced.
 
-Links to other shops are added to an item's `elsewhere` list as `{ url }` by a daily search. The backend then reads each page itself, twice a day at most, and `sameProduct` in `elsewhere.js` decides whether it is the same product: by barcode, or by brand, name and size when the page has no barcode. A link that can't be read or doesn't match never gets a price, and the site shows nothing for it.
+Links to other shops are added to an item's `elsewhere` list as `{ url }`, separately from this code. The backend then reads each page itself, twice a day at most, and `sameProduct` in `elsewhere.js` decides whether it is the same product: by barcode, or by brand, name and size when the page has no barcode. A link that can't be read or doesn't match never gets a price, and the site shows nothing for it.
