@@ -21,7 +21,7 @@ Marks live in `wl_gifts`. The `wishlist` function must never read or return that
 
 ## Sharing from a shop
 
-On Android the installed site is in the Share menu through `share_target` in the manifest. iPhones don't support that, so a shortcut posts `{ code, link }` to the backend, which answers in plain text. The steps are in the app under Save something, and `docs/get.html` hands over the file.
+On Android the installed site is in the Share menu through `share_target` in the manifest. iPhones don't support that, so a shortcut posts `{ code, link }` to the backend, which answers in plain text. The steps are in the app under Save something, and `docs/get.html` links to an iCloud copy of the shortcut, with the file as a fallback. If the shortcut changes, make a new iCloud link too.
 
 `shortcut/Wishlist.plist` is that shortcut's source, with no code in it: it asks for the code when it is added. Phones only accept a signed copy, made on a Mac with `cp Wishlist.plist unsigned.shortcut && shortcuts sign --mode anyone --input unsigned.shortcut --output Wishlist.shortcut`.
 
