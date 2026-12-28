@@ -1,5 +1,5 @@
 // The gift page. It has its own code and its own backend, and the wishlist never loads or mentions what is marked here.
-import { stockOf } from './sizes.js'
+import { fillSize, stockOf } from './sizes.js'
 
 const API = 'https://plozffkyyqzwfmdqfttq.supabase.co/functions/v1/wishlist-gift'
 const SIZES = { tops: 'Tops', bottoms: 'Bottoms', dresses: 'Dresses', gym: 'Gym wear', shoes: 'Shoes', notes: 'Notes' }
@@ -24,7 +24,9 @@ async function call(action, body = {}) {
 
 async function refresh() {
   const s = await call('state')
-  items = s.items.map((r) => ({ ...r.data, id: r.id }))
+  const all = s.items.map((r) => ({ ...r.data, id: r.id }))
+  // Shows the size the wishlist will fill in the next time it is opened.
+  items = all.map((i) => ({ ...i, ...fillSize(i, s.sizes, all) }))
   gifts = s.gifts
   ready = true
   draw(s.sizes)

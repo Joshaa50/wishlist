@@ -37,7 +37,7 @@ The price before a sale isn't in that data, so `originalPrice` reads it from eac
 
 Stock comes from the same places: `betterStock` uses a shop's own counts or per-size data when it has them, and 10 or fewer counts as low.
 
-The stock line goes by the item's `size`; with none picked it names the sold-out sizes (`docs/sizes.js`). An item with no size takes the usual one from My sizes when the shop sells it (`sizeFrom: 'usual'`), and one picked by hand (`'me'`) is never replaced.
+The stock line goes by the item's `size`; with none picked it names the sold-out sizes (`docs/sizes.js`). A size picked by hand (`sizeFrom: 'me'`) is never replaced. Otherwise an item takes the last one picked for the same kind of thing at the same shop (`'shop'`), then the one from My sizes (`'usual'`). Those picks are read from the saved items themselves, so there is no separate list of them.
 
 Each item keeps its price changes in `history`. `docs/history.js` turns them into the chart and the "Is it a good price?" note, which won't judge a price until there are 14 days of checks.
 

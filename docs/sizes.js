@@ -8,26 +8,54 @@ const TYPES = [
 const ALIAS = { small: 's', medium: 'm', large: 'l', xxs: '2xs', xxl: '2xl', xxxl: '3xl' }
 const words = (s) => String(s ?? '').toLowerCase().split(/[\s\-/|,]+/).filter(Boolean).map((w) => ALIAS[w] ?? w)
 
-/** The shop's own label for her usual size, or '' when it isn't certain. Never converts between S/M/L and numbers. */
-export function usualSize(item, usual) {
-  const offered = Array.isArray(item.sizes) ? item.sizes : []
-  if (!offered.length || !usual || item.board === 'Skincare') return ''
-  const type = TYPES.find(([, re]) => re.test(item.name ?? ''))?.[0]
-  const kinds = type === 'shoes' ? ['shoes'] : [...(item.board === 'Gym kit' ? ['gym'] : []), ...(type ? [type] : [])]
-  for (const kind of kinds) for (const w of words(usual[kind])) {
-    if (w === 'uk' || w === 'or') continue
-    const hits = offered.filter((s) => words(s).includes(w))
+// The parts of a label that are a size, so "S - Regular" is only ever compared by its S.
+const marks = (s) => words(s).filter((w) => /^(\d*x*[sml]|\d+(\.\d+)?[a-z]{0,2})$/.test(w))
+const kindOf = (item) => (item.board === 'Skincare' ? null : TYPES.find(([, re]) => re.test(item.name ?? ''))?.[0] ?? null)
+const offeredBy = (item) => (Array.isArray(item.sizes) ? item.sizes : [])
+
+/** The shop's own label for a size, or '' when it isn't certain. Never converts between S/M/L and numbers. */
+function labelFor(wanted, offered) {
+  const same = offered.find((s) => words(s).join(' ') === words(wanted).join(' '))
+  if (same) return same
+  for (const w of marks(wanted)) {
+    const hits = offered.filter((s) => marks(s).includes(w))
     if (hits.length === 1) return hits[0]
   }
   return ''
 }
 
-/** What to save when an item should take her usual size, or null to leave it. A size picked by hand always stays. */
-export function fillSize(item, usual) {
-  if (item.bought || item.sizeFrom === 'me' || (item.size && item.sizeFrom !== 'usual')) return null
-  const size = usualSize(item, usual)
-  return size && size !== item.size ? { size, sizeFrom: 'usual', sizeStock: item.levels?.[size] ?? null } : null
+/** Her general size for this kind of thing, from My sizes. */
+export function usualSize(item, usual) {
+  const type = kindOf(item)
+  if (!usual || item.board === 'Skincare') return ''
+  const kinds = type === 'shoes' ? ['shoes'] : [...(item.board === 'Gym kit' ? ['gym'] : []), ...(type ? [type] : [])]
+  for (const kind of kinds) { const size = usual[kind] && labelFor(usual[kind], offeredBy(item)); if (size) return size }
+  return ''
 }
+
+/** The size last picked by hand for the same kind of thing at the same shop, as { size, at }, or null.
+ *  Items that already took that size count too, so it survives the first item being removed. */
+export function shopSize(item, items) {
+  const kind = kindOf(item)
+  if (!kind || !item.shop) return null
+  const last = items.filter((o) => o.size && (o.sizeFrom === 'me' || o.sizeFrom === 'shop') && o.shop === item.shop && kindOf(o) === kind)
+    .sort((a, b) => String(b.sizeAt ?? '').localeCompare(String(a.sizeAt ?? '')) || (b.sizeFrom === 'me') - (a.sizeFrom === 'me'))[0]
+  const size = last && labelFor(last.size, offeredBy(item))
+  return size ? { size, at: last.sizeAt ?? null } : null
+}
+
+/** What to save when an item should start on a size, or null to leave it. Picked by hand, then same shop, then My sizes. */
+export function fillSize(item, usual, items = []) {
+  if (item.bought || item.sizeFrom === 'me' || (item.size && !item.sizeFrom)) return null
+  const shop = shopSize(item, items), size = shop?.size ?? usualSize(item, usual)
+  if (!size) return null
+  const sizeFrom = shop ? 'shop' : 'usual', sizeAt = shop?.at ?? null
+  if (size === item.size && sizeFrom === item.sizeFrom && sizeAt === (item.sizeAt ?? null)) return null
+  return { size, sizeFrom, sizeAt, sizeStock: item.levels?.[size] ?? null }
+}
+
+/** Says where a size that filled itself in came from. */
+export const sizeNote = (item) => (!item.size ? '' : item.sizeFrom === 'shop' ? `Set to ${item.size}, like your last pick for this kind of thing at ${item.shop}.` : item.sizeFrom === 'usual' ? `Set to ${item.size} from your Sizes.` : '')
 
 const SAY = { in: 'In stock', low: 'Low stock', out: 'Out of stock' }
 /** { level, text } for the stock line. With no size picked, it names the sizes that are sold out. */

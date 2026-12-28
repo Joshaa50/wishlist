@@ -28,9 +28,34 @@ test('takes the usual size for that kind of thing', () => {
   assert.equal(usualSize({ name: 'Lip top coat', board: 'Skincare', sizes: ['S'] }, { tops: 'S' }), '')
 })
 test('a size picked by hand is never replaced', () => {
-  assert.deepEqual(fillSize(vest, { gym: 'S' }), { size: 'S', sizeFrom: 'usual', sizeStock: 'out' })
+  assert.deepEqual(fillSize(vest, { gym: 'S' }), { size: 'S', sizeFrom: 'usual', sizeAt: null, sizeStock: 'out' })
   assert.equal(fillSize({ ...vest, size: 'M' }, { gym: 'S' }), null)
   assert.equal(fillSize({ ...vest, sizeFrom: 'me' }, { gym: 'S' }), null)
   assert.equal(fillSize({ ...vest, size: 'S', sizeFrom: 'usual' }, { gym: 'S' }), null)
   assert.equal(fillSize({ ...vest, size: 'M', sizeFrom: 'usual' }, { gym: 'S' }).size, 'S')
+})
+test('a pick at one shop carries to similar things there, ahead of My sizes', () => {
+  const pick = { ...vest, size: 'M', sizeFrom: 'me', sizeAt: '2026-12-28T10:00' }
+  const same = { ...vest, name: 'Seamless tank', shop: 'Oner Active' }, all = [{ ...pick, shop: 'Oner Active' }]
+  assert.deepEqual(fillSize(same, { gym: 'S' }, all), { size: 'M', sizeFrom: 'shop', sizeAt: '2026-12-28T10:00', sizeStock: 'in' })
+  assert.equal(fillSize({ ...same, shop: 'SWT Active' }, { gym: 'S' }, all).size, 'S')
+  assert.equal(fillSize({ ...same, name: 'Leggings' }, { gym: 'S' }, all).size, 'S')
+  assert.equal(fillSize({ ...same, name: 'Leggings' }, {}, all), null)
+  assert.equal(fillSize({ ...same, size: 'S', sizeFrom: 'usual' }, { gym: 'S' }, all).size, 'M')
+  assert.equal(fillSize({ ...same, size: 'L', sizeFrom: 'me' }, { gym: 'S' }, all), null)
+})
+test('the newest pick wins, and lasts after the first item is removed', () => {
+  const at = (size, sizeAt, sizeFrom = 'me') => ({ ...vest, shop: 'Oner Active', size, sizeAt, sizeFrom })
+  const next = { ...vest, shop: 'Oner Active' }
+  assert.equal(fillSize(next, {}, [at('S', '2'), at('M', '3'), at('L', '1')]).size, 'M')
+  const kept = { ...next, ...fillSize(next, {}, [at('M', '3')]) }
+  assert.equal(fillSize(kept, { gym: 'S' }, [kept]), null)
+  assert.equal(fillSize(kept, {}, [kept, at('L', '4')]).size, 'L')
+})
+test('only the size part of a label is matched', () => {
+  const from = (size) => [{ ...vest, shop: 'X', size, sizeFrom: 'me', sizeAt: '1' }]
+  const to = (sizes) => fillSize({ ...vest, shop: 'X', sizes }, {}, from('S - Regular'))?.size
+  assert.equal(to(['XS - Regular', 'S - Regular']), 'S - Regular')
+  assert.equal(to(['XS - Regular']), undefined)
+  assert.equal(to(['XS', 'S']), 'S')
 })
