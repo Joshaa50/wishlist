@@ -20,6 +20,10 @@ On Android the installed site is in the Share menu through `share_target` in the
 
 `shortcut/Wishlist.plist` is that shortcut's source, with no code in it: it asks for the code when it is added. Phones only accept a signed copy, made on a Mac with `cp Wishlist.plist unsigned.shortcut && shortcuts sign --mode anyone --input unsigned.shortcut --output Wishlist.shortcut`.
 
+## Outfits
+
+`docs/outfits.js` is the outfit builder. Each item keeps the names of its outfits in `outfits`, so the backend needs nothing extra. Items with no price are named beside the total instead of counting as £0.
+
 ## Prices
 
 Prices come from the schema.org product data on each shop's page, in pounds only. Space NK, Oner Active and Gymshark work. Zara blocks automatic checks, so type those prices in. Shops that need another approach go in `parse.js`.

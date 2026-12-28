@@ -1,5 +1,6 @@
 import { API, store } from './store.js'
 import { historyHtml, watchChart } from './history.js'
+import { setUpOutfits, TAB as OUTFITS } from './outfits.js'
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),num=v=>typeof v==='number'&&isFinite(v)
 const gbp=n=>num(n)?new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(n):''
 const day=t=>{const d=new Date(t);return isNaN(d)?'':d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})}
@@ -37,11 +38,11 @@ function draw(){
  const ns=items.filter(i=>!i.bought).flatMap(i=>[...(i.nudge?.text?[[i,i.nudge.text,'nudge']]:[]),...(waited(i)?[[i,`You waited it out. Still want ${i.name}?`,'waitUntil']]:[])])
  const nc=live().filter(c=>c.isNew).map(c=>`<div class="nudge"><button class="go" data-board="Codes">${c.code?`New ${esc(c.shop)} code to try: ${esc(c.code)}${c.deal?', '+esc(c.deal):''}`:`${esc(c.shop)} sale: ${esc(c.deal)}`}</button><button data-seen="${esc(c.id)}" aria-label="Dismiss ${esc(c.code||c.shop+' sale')}">Got it</button></div>`).join('')
  const open=items.filter(i=>!i.bought),cut=open.reduce((a,i)=>a+drop(i),0);$('saving').hidden=!cut;$('saving').innerHTML=`<b>${esc(gbp(cut))}</b>off your wishlist since you saved it`
- $('refresh').hidden=board==='Codes'||board==='Bought'||!open.some(i=>i.url)
+ $('refresh').hidden=board==='Codes'||board==='Bought'||board===OUTFITS||!open.some(i=>i.url)
  $('nudges').innerHTML=nc+ns.map(([i,t,k])=>`<div class="nudge"><button class="go" data-view="${esc(i.id)}">${esc(t)}</button><button data-clear="${esc(i.id)}" data-k="${k}" aria-label="Dismiss: ${esc(t)}">Got it</button></div>`).join('')
- const tabs=['All',...boards(),'Codes','Bought'];if(!tabs.includes(board))board='All'
+ const tabs=['All',...boards(),OUTFITS,'Codes','Bought'];if(!tabs.includes(board))board='All'
  $('chips').innerHTML=items.length||codes.length?tabs.map(b=>`<button data-board="${esc(b)}" aria-pressed="${b===board}">${b==='Codes'?'Codes and sales':esc(b)}</button>`).join(''):''
- if(board==='Codes'){$('sortrow').hidden=true;$('list').innerHTML=live().map(codeTag).join('')||'<div class="empty"><h2>No codes or sales right now</h2><p>New ones for your shops will show up here when they are found.</p></div>'}else{
+ if(board==='Codes'){$('sortrow').hidden=true;$('list').innerHTML=live().map(codeTag).join('')||'<div class="empty"><h2>No codes or sales right now</h2><p>New ones for your shops will show up here when they are found.</p></div>'}else if(board===OUTFITS){$('sortrow').hidden=true;$('list').innerHTML=outfitTab()}else{
  const L=items.filter(i=>board==='Bought'?i.bought:!i.bought&&(board==='All'||i.board===board))
  const age=(a,b)=>String(b.addedAt).localeCompare(String(a.addedAt))
  L.sort((a,b)=>board==='Bought'?String(b.bought.at).localeCompare(String(a.bought.at)):sort==='new'?age(a,b):sort==='low'?(num(a.price)?a.price:1e9)-(num(b.price)?b.price:1e9):off(b)-off(a)||age(a,b))
@@ -87,6 +88,7 @@ function sheet(){const i=items.find(x=>x.id===viewing);if(!i)return $('view').cl
 function toast(t,undo){clearTimeout(tt);$('toast').innerHTML=`<span>${esc(t)}</span>${undo?'<button>Undo</button>':''}`;$('toast').hidden=false;if(undo)$('toast').querySelector('button').onclick=()=>{$('toast').hidden=true;undo()};tt=setTimeout(()=>$('toast').hidden=true,7000)}
 const fail=e=>e?.code==='invalid_argument'?"That didn't save. Close the app and open it again.":e?.code==='quota_exceeded'?'The list is full. Remove a few things first.':"That didn't save. Check your connection and try again."
 async function write(fn){if(busy)return false;busy=true;try{await fn();return true}catch(e){toast(fail(e));return false}finally{busy=false}}
+const outfitTab=setUpOutfits({getItems:()=>items,store,write,toast,esc,gbp})
 const ref=id=>db.doc('items/'+id),strip=({id,...r})=>JSON.parse(JSON.stringify(r))
 // Adding needs only a link. The full form is for editing, or for things with no link.
 function openEdit(i,byHand){editing=i?.id||null;const full=!!i||!!byHand;$('et').textContent=i?'Edit item':'Save something';$('fields').hidden=!full;$('hand').hidden=full;$('hint').hidden=full;$('url').value=i?.url||'';$('name').value=i?.name||'';$('price').value=num(i?.price)?i.price.toFixed(2):'';$('size').value=i?.size||'';$('board').value=i?.board||'';const k=$('wait').querySelector('[value=keep]');k.hidden=!i?.waitUntil;$('wait').value=i?.waitUntil?'keep':'0';$('err').hidden=true;if(!$('edit').open)$('edit').showModal();$(full?'name':'url').focus()}
