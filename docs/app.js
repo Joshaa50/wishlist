@@ -117,7 +117,7 @@ $('f').addEventListener('submit',async e=>{e.preventDefault();const bad=(t,x)=>{
  const o={name,autoName:false,url,shop:url===(old?.url||'')?old?.shop||'':'',board:$('board').value.trim(),size:$('size').value.trim(),waitUntil:w==='keep'?old?.waitUntil||null:+w?new Date(Date.now()+w*864e5).toISOString():null}
  if(!old||p!==old.price){o.price=p;if(p!=null){o.history=[...(old?.history||[]),{d:now,p}].slice(-90);if(!num(old?.savedPrice))o.savedPrice=p}}
  if(old&&url!==old.url)Object.assign(o,{checkedAt:null,checkNote:null,stock:null,sizeStock:null,nudge:null,was:null,savedPrice:p,history:p!=null?[{d:now,p}]:[]});else if(old&&o.size!==old.size)o.sizeStock=null
- if(old&&url!==old.url)Object.assign(o,{image:null,sizes:[],same:null,elsewhere:null})
+ if(old&&url!==old.url)Object.assign(o,{image:null,sizes:[],same:null,elsewhere:null,elsewhereOnce:null})
  const target=old?ref(old.id):db.collection('items').doc()
  $('save').disabled=true
  const ok=await write(()=>old?target.update(o):target.set({...o,addedAt:now}));$('save').disabled=false

@@ -1,7 +1,8 @@
 // The same product at other shops. The backend only gives a price to a page it has matched.
 const num = (v) => typeof v === 'number' && isFinite(v)
 const FRESH = 3 * 864e5
-const matched = (i) => (Array.isArray(i.elsewhere) ? i.elsewhere : []).filter((o) => i.same?.code && o.for === i.same.code && num(o.price) && /^https:\/\//.test(o.url || '') && Date.now() - Date.parse(o.at) < FRESH)
+// `elsewhereOnce` holds prices from a single check. The backend never reads those pages again.
+const matched = (i) => [i.elsewhere, i.elsewhereOnce].flatMap((l) => (Array.isArray(l) ? l : [])).filter((o) => i.same?.code && o.for === i.same.code && num(o.price) && /^https:\/\//.test(o.url || '') && Date.now() - Date.parse(o.at) < FRESH)
 
 /** Other shops selling it for less right now, cheapest first. */
 export const cheaper = (i) => (i.bought || !num(i.price) ? [] : matched(i).filter((o) => o.stock !== 'out' && o.price < i.price).sort((a, b) => a.price - b.price))
