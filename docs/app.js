@@ -189,6 +189,8 @@ async function claimAlerts(){try{const sub=await(await navigator.serviceWorker?.
 async function stopAlerts(){try{const sub=await(await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription();if(sub){await store.call('unsubscribe',{endpoint:sub.endpoint}).catch(()=>{});await sub.unsubscribe()}}catch{}}
 let begun=false
 function start(){
+ // Asks the phone not to clear the sign-in when it tidies up. Firefox would show a question, so it is left out.
+ if(!/Firefox/.test(navigator.userAgent))navigator.storage?.persist?.().catch(()=>{})
  $('gate').hidden=true;$('app').hidden=$('more').hidden=$('who').hidden=false
  alerts().then(claimAlerts)
  if(begun){takeShared();return store.poll()}begun=true
