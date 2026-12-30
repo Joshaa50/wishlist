@@ -27,6 +27,7 @@
 <div id="chips"></div>
 <button id="refresh" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7"/></svg><span id="rlabel">Update all prices</span></button>
 <p id="result" role="status" hidden></p>
+<input id="find" type="search" placeholder="Search your wishlist" aria-label="Search your wishlist" autocomplete="off" enterkeyhint="search" hidden>
 <div class="row" id="sortrow" hidden><span class="soft" id="count"></span><label for="sort">Sort <select id="sort"><option value="drop">Biggest drop</option><option value="new">Newest</option><option value="low">Cheapest</option></select></label></div>
 <p id="state" class="soft" role="status">Opening your wishlist…</p>
 <section id="list"></section>
@@ -35,8 +36,7 @@
 </main>
 <button id="add" class="main" hidden>Save something</button>
 <div id="toast" role="status" hidden></div>
-<dialog id="edit" aria-labelledby="et"><form id="f" novalidate>
-<h2 id="et">Save something</h2>
+<dialog id="edit" aria-labelledby="et"><div class="head"><h2 id="et">Save something</h2><button type="button" class="x" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><form id="f" novalidate>
 <label for="url">Shop link<span class="paste"><input id="url" inputmode="url" autocomplete="off" placeholder="Paste it from the shop"><button type="button" id="paste" hidden>Paste</button></span></label>
 <p class="soft" id="hint">That's all it needs. The name, price and photo come from the shop.</p>
 <div id="fields" class="sheet">
@@ -46,11 +46,11 @@
 <label for="wait">Wait it out<select id="wait"><option value="0">No wait</option><option value="3">Remind me in 3 days</option><option value="7">Remind me in a week</option><option value="30">Remind me in a month</option><option value="keep" hidden>Keep current reminder</option></select></label>
 </div>
 <p id="err" role="alert" hidden></p>
-<div class="acts"><button type="button" id="cancel">Cancel</button><button class="main" id="save">Save</button></div>
+<button class="main" id="save">Save</button>
 <button type="button" id="howto">Set up sharing from shops</button>
 <button type="button" class="plain" id="hand">No link? Add it by hand</button>
 </form></dialog>
-<dialog id="share" aria-labelledby="sht"><div class="sheet"><h2 id="sht">Share straight from a shop</h2>
+<dialog id="share" aria-labelledby="sht"><div class="head"><h2 id="sht">Share straight from a shop</h2><button type="button" class="x" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="sheet">
 <p>Set this up once. After that, tap Share on any item in a shop, choose Wishlist, and it saves.</p>
 <div class="acts"><button data-phone="iphone" id="pick-iphone">iPhone</button><button data-phone="android" id="pick-android">Android</button></div>
 <div id="for-iphone"><a class="shop" id="getit" href="./get.html" target="_blank" rel="noopener">Show me how</a>
@@ -66,20 +66,19 @@
 <li>Open this page in Chrome, tap the three dots, then <b>Add to Home screen</b> and <b>Install</b>.</li>
 <li>Open Wishlist from its new icon and enter your code if it asks.</li>
 <li>In a shop, tap <b>Share</b> and choose <b>Wishlist</b>.</li></ol>
-<p class="soft">Added it before and can't see it in the Share menu? Remove the icon and install it again. Your list is safe.</p></div>
-<button class="plain" id="shclose">Close</button></div></dialog>
-<dialog id="alerts" aria-labelledby="at"><div class="sheet"><h2 id="at">Phone alerts</h2><p id="ainfo"></p><ol class="steps" id="ahome" hidden><li>Open this page in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>.</li><li>Open Wishlist from the new icon and enter your code.</li><li>Tap <b>Alerts</b>, then <b>Turn on alerts</b>.</li></ol><button class="main" id="aon" hidden>Turn on alerts</button><button class="main" id="atest" hidden>Send a test alert</button><button id="aoff" hidden>Turn off alerts on this phone</button><button class="plain" id="aclose">Close</button></div></dialog>
-<dialog id="view"><div class="sheet" id="sheet"></div></dialog>
-<dialog id="outfit" aria-labelledby="ot"><form id="of" novalidate><h2 id="ot">Make an outfit</h2>
+<p class="soft">Added it before and can't see it in the Share menu? Remove the icon and install it again. Your list is safe.</p></div></div></dialog>
+<dialog id="alerts" aria-labelledby="at"><div class="head"><h2 id="at">Phone alerts</h2><button type="button" class="x" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="sheet"><p id="ainfo"></p><ol class="steps" id="ahome" hidden><li>Open this page in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>.</li><li>Open Wishlist from the new icon and enter your code.</li><li>Tap <b>Alerts</b>, then <b>Turn on alerts</b>.</li></ol><button class="main" id="aon" hidden>Turn on alerts</button><button class="main" id="atest" hidden>Send a test alert</button><button id="aoff" hidden>Turn off alerts on this phone</button></div></dialog>
+<dialog id="view" aria-labelledby="vt"><div class="head"><small id="vshop"></small><button type="button" class="x" id="vfav" aria-label="Favourite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 4 12.6a5 5 0 0 1 7-7.1l1 1 1-1a5 5 0 0 1 7 7.1z"/></svg></button><button type="button" class="x" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="sheet" id="sheet"></div></dialog>
+<dialog id="outfit" aria-labelledby="ot"><div class="head"><h2 id="ot">Make an outfit</h2><button type="button" class="x" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><form id="of" novalidate>
 <label for="oname">Name<input id="oname" autocomplete="off" maxlength="40"></label>
 <p class="soft" id="ohint">Tap the things that go together.</p><div class="pieces" id="opick" role="group" aria-labelledby="ohint"></div>
-<div class="ofoot"><div id="ototal" role="status"></div><p id="oerr" role="alert" class="drop" hidden></p><div class="acts"><button type="button" id="ocancel">Cancel</button><button class="main" id="osave">Save outfit</button></div></div>
+<div class="ofoot"><div id="ototal" role="status"></div><p id="oerr" role="alert" class="drop" hidden></p><button class="main" id="osave">Save outfit</button></div>
 <button type="button" class="plain" id="odel" hidden>Remove this outfit</button></form></dialog>
-<dialog id="money" aria-labelledby="mt"><form id="mf" novalidate><h2 id="mt">Monthly budget</h2><label for="limit">Amount per month (£)<input id="limit" inputmode="decimal" autocomplete="off"></label><p class="soft">Things you mark as bought count towards the month you bought them.</p><p id="merr" role="alert" class="drop" hidden></p><div class="acts"><button type="button" id="mcancel">Cancel</button><button class="main">Save</button></div></form></dialog>
-<dialog id="sizes" aria-labelledby="zt"><form id="zf" novalidate><h2 id="zt">My sizes</h2><p class="soft">Your usual sizes, for shops you haven't picked a size at yet. Once you pick a size on an item, similar things from that shop start on that one instead.</p>
+<dialog id="money" aria-labelledby="mt"><div class="head"><h2 id="mt">Monthly budget</h2><button type="button" class="x" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><form id="mf" novalidate><label for="limit">Amount per month (£)<input id="limit" autofocus inputmode="decimal" autocomplete="off"></label><p class="soft">Things you mark as bought count towards the month you bought them.</p><p id="merr" role="alert" class="drop" hidden></p><button class="main">Save</button></form></dialog>
+<dialog id="sizes" aria-labelledby="zt"><div class="head"><h2 id="zt">My sizes</h2><button type="button" class="x" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><form id="zf" novalidate><p class="soft">Your usual sizes, for shops you haven't picked a size at yet. Once you pick a size on an item, similar things from that shop start on that one instead.</p>
 <div class="two"><label for="z-tops">Tops<input id="z-tops" autocomplete="off" maxlength="40"></label><label for="z-bottoms">Bottoms<input id="z-bottoms" autocomplete="off" maxlength="40"></label><label for="z-dresses">Dresses<input id="z-dresses" autocomplete="off" maxlength="40"></label><label for="z-gym">Gym wear<input id="z-gym" autocomplete="off" maxlength="40"></label><label for="z-shoes">Shoes<input id="z-shoes" autocomplete="off" maxlength="40"></label></div>
 <label for="z-notes">Anything else<input id="z-notes" autocomplete="off" maxlength="300" placeholder="Shades you wear, shops that run small"></label>
-<div class="acts"><button type="button" id="zcancel">Cancel</button><button class="main">Save</button></div></form></dialog>
+<button class="main">Save</button></form></dialog>
 <script type="module" src="./app.js"></script>
 </body>
 </html>

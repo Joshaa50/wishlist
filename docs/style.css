@@ -57,8 +57,14 @@ small,.soft{color:var(--soft);font-size:14px}
 #add{position:fixed;z-index:2;bottom:calc(16px + env(safe-area-inset-bottom,0px));left:50%;translate:-50%;min-height:58px;width:min(calc(100% - 32px),420px);font-size:18px;box-shadow:0 5px 20px #06373a59}
 .stock{font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:6px;color:var(--soft)}.stock::before{content:"";width:9px;height:9px;border-radius:50%;border:2px solid currentColor}.stock.in::before{background:currentColor}.stock.in{color:var(--deep)}.stock.low{color:var(--pink)}.stock.low::before{background:linear-gradient(90deg,currentColor 50%,#0000 50%)}
 .sizes small{display:block;color:inherit;font-weight:500;line-height:1}
-dialog{border:0;background:var(--tag);color:var(--ink);width:min(100%,520px);max-width:100%;max-height:92dvh;overflow:auto;padding:22px 20px 26px;margin:auto auto 0;border-radius:22px 22px 0 0}
+dialog{border:0;background:var(--tag);color:var(--ink);width:min(100%,520px);max-width:100%;max-height:92dvh;overflow:auto;padding:0 20px 26px;overscroll-behavior:contain;margin:auto auto 0;border-radius:22px 22px 0 0}
 dialog::backdrop{background:#04282a99}@media(min-width:620px){dialog{margin:auto;border-radius:22px}}
+/* The X stays at the top of every window while it scrolls. */
+html:has(dialog[open]){overflow:hidden}
+.head{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;margin:0 -20px 4px;padding:12px 12px 8px 20px;background:var(--tag)}.head>:first-child{flex:1}
+.x{flex:none;width:44px;padding:0;display:grid;place-items:center;border-radius:50%}.x svg{width:22px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}#vfav svg{stroke:var(--pink)}#vfav[aria-pressed=true] svg{fill:var(--pink)}
+.stick{position:sticky;bottom:-26px;z-index:1;margin:0 -20px -26px;padding:12px 20px 14px;background:var(--tag);border-top:2px solid var(--line)}.stick a.shop{padding:0 16px}
+#find{margin-bottom:8px}
 form,.sheet{display:grid;gap:14px}form label{display:grid;gap:5px;font-weight:600}
 input,select{min-height:48px;width:100%;border:2px solid var(--line);border-radius:11px;padding:0 12px;background:light-dark(#fff,#2a0a1e);font-size:16px}
 #sort{width:auto;background:none;border-color:var(--deep);min-height:44px}
