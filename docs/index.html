@@ -17,8 +17,7 @@
 </head>
 <body>
 <main>
-<form id="gate" hidden><h1>Wishlist</h1><p>Enter your private code to open your list. You only need to do this once on each phone.</p><p class="soft">New here? Ask someone who uses it for an invite link, and you get your own list.</p><label for="code">Private code<input id="code" autocomplete="off" autocapitalize="none" spellcheck="false"></label><p id="gerr" role="alert" class="drop" hidden></p><button class="main">Open my list</button></form>
-<form id="join" hidden></form>
+<form id="gate" hidden novalidate></form>
 <div id="app" hidden>
 <div class="top"><header><h1>Wishlist</h1><span class="tools"><button id="mysizes">Sizes</button><button id="more" hidden>Alerts</button><button id="who" hidden aria-label="Account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4.2"/><path d="M4 20.5c.8-4 4-6 8-6s7.2 2 8 6"/></svg></button></span></header>
 <p class="saving" id="saving" hidden></p><button id="budget" hidden></button></div>
@@ -60,15 +59,15 @@
 <li>Tap the <b>ⓘ</b> and turn on <b>Show in Share Sheet</b>. In the box that says what it receives, choose only <b>URLs</b>.</li>
 <li>Add the action <b>Get Contents of URL</b>. Paste this address into it.<button data-give="address">Copy address</button></li>
 <li>Open that action's options. Set Method to <b>POST</b> and Request Body to <b>JSON</b>.</li>
-<li>Add a <b>Text</b> field. Key: <b>code</b>. Paste your private code as the value.</li>
+<li>Add a <b>Text</b> field. Key: <b>code</b>. Use your backup code as the value, or your private code if your list has one.</li>
 <li>Add another <b>Text</b> field. Key: <b>link</b>. For the value, choose the variable <b>Shortcut Input</b>.</li>
 <li>Add the action <b>Show Notification</b> and set its text to the variable <b>Contents of URL</b>. Tap <b>Done</b>.</li></ol></details></div>
 <div id="for-android"><ol class="steps">
 <li>Open this page in Chrome, tap the three dots, then <b>Add to Home screen</b> and <b>Install</b>.</li>
-<li>Open Wishlist from its new icon and enter your code if it asks.</li>
+<li>Open Wishlist from its new icon and sign in if it asks.</li>
 <li>In a shop, tap <b>Share</b> and choose <b>Wishlist</b>.</li></ol>
 <p class="soft">Added it before and can't see it in the Share menu? Remove the icon and install it again. Your list is safe.</p></div></div></dialog>
-<dialog id="alerts" aria-labelledby="at"><div class="head"><h2 id="at">Phone alerts</h2><button type="button" class="x" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="sheet"><p id="ainfo"></p><ol class="steps" id="ahome" hidden><li>Open this page in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>.</li><li>Open Wishlist from the new icon and enter your code.</li><li>Tap <b>Alerts</b>, then <b>Turn on alerts</b>.</li></ol><button class="main" id="aon" hidden>Turn on alerts</button><button class="main" id="atest" hidden>Send a test alert</button><button id="aoff" hidden>Turn off alerts on this phone</button></div></dialog>
+<dialog id="alerts" aria-labelledby="at"><div class="head"><h2 id="at">Phone alerts</h2><button type="button" class="x" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="sheet"><p id="ainfo"></p><ol class="steps" id="ahome" hidden><li>Open this page in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>.</li><li>Open Wishlist from the new icon and sign in.</li><li>Tap <b>Alerts</b>, then <b>Turn on alerts</b>.</li></ol><button class="main" id="aon" hidden>Turn on alerts</button><button class="main" id="atest" hidden>Send a test alert</button><button id="aoff" hidden>Turn off alerts on this phone</button></div></dialog>
 <dialog id="account" aria-labelledby="act"><div class="head"><h2 id="act">Account</h2><button type="button" class="x" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="sheet" id="acct"></div></dialog>
 <dialog id="view" aria-labelledby="vt"><div class="head"><small id="vshop"></small><button type="button" class="x" id="vfav" aria-label="Favourite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 4 12.6a5 5 0 0 1 7-7.1l1 1 1-1a5 5 0 0 1 7 7.1z"/></svg></button><button type="button" class="x" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="sheet" id="sheet"></div></dialog>
 <dialog id="outfit" aria-labelledby="ot"><div class="head"><h2 id="ot">Make an outfit</h2><button type="button" class="x" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><form id="of" novalidate>

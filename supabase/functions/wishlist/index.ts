@@ -3,9 +3,9 @@ import webpush from 'npm:web-push@3.6.7'
 import { betterStock, boardFor, linkIn, nameFor, newsFor, originalPrice, parseProduct, safeUrl, shopFor, shopifyUrl } from './parse.js'
 import { identity, sameProduct } from './elsewhere.js'
 import { codeId, codesIn, NOT_FOR_CODES, productLinks, SHOPS } from './search.js'
-import { cleanName, codesFor, madeCode, plainCode, pushUrl } from './people.js'
+import { checkPassword, cleanUsername, codesFor, goodPassword, hashPassword, madeCode, plainCode, pushUrl } from './people.js'
 
-// Deployed with verify_jwt off: every request must carry a person's private code, an unused invite or the scheduler's secret.
+// Deployed with verify_jwt off: apart from signing up and in, every request must carry a phone's token, a private code or the scheduler's secret.
 // Every query on wl_items, wl_subs or wl_code_marks must say whose rows it means. test/people.test.js checks that.
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { max: 2, prepare: false })
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type, x-wishlist-code', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
@@ -20,8 +20,8 @@ async function vapid() {
   return await config('vapid')
 }
 
-type Person = { id: string; name: string; owner: boolean; settings: Record<string, unknown>; shops: string[]; created_at: Date }
-const MAX_PEOPLE = 30, MAX_ITEMS = 300
+type Person = { id: string; username: string | null; pass: string | null; code_hash: string; owner: boolean; settings: Record<string, unknown>; shops: string[]; created_at: Date }
+const MAX_PEOPLE = 100, MAX_A_DAY = 25, MAX_ITEMS = 300
 
 /** Sends an alert to one person's phones, or to just one of them. */
 async function push(person: string, text: string, only?: string) {
@@ -218,6 +218,8 @@ async function daily() {
   if (fresh.length) for (const person of await sql<Person[]>`select * from wl_people`) {
     for (const c of await seenBy(person, fresh)) await push(person.id, c.data.code ? `New ${c.data.shop} code to try: ${c.data.code}${c.data.deal ? ', ' + c.data.deal : ''}` : `${c.data.shop} sale: ${c.data.deal}`)
   }
+  await sql`delete from wl_doors where at < now() - interval '1 day'`
+  await sql`delete from wl_sessions where seen_at < now() - interval '180 days'`
   return { checked, left: left - checked }
 }
 
@@ -227,79 +229,105 @@ async function seenBy(me: Person, codes: readonly { id: string; data: Record<str
   return codesFor(me, codes, await sql`select code_id, dead, seen from wl_code_marks where person = ${me.id}`, shops.map((s) => s.shop))
 }
 
-/** Finds whose code this is. Codes made by the site can't be guessed, so wrong tries by strangers never lock their owners out.
- *  For a code that somebody chose, too many wrong tries, from one place or overall, close the door for a while, even to the right code. */
-async function access(req: Request, given: unknown): Promise<Person | 'wrong' | 'wait'> {
+const from = (req: Request) => (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim()
+
+/** Finds who is asking. A signed-in phone sends its token and the first list can send its private code.
+ *  Everybody else's backup code only works in the shortcut, where it can save things but not read or change the list. */
+async function access(req: Request, given: string, shortcut: boolean): Promise<Person | 'wrong' | 'wait'> {
+  if (!shortcut && /^[0-9a-f]{64}$/.test(given)) {
+    const hash = await sha(given)
+    const [me] = await sql<Person[]>`select p.* from wl_people p join wl_sessions s on s.person = p.id where s.token_hash = ${hash} and s.seen_at > now() - interval '180 days'`
+    if (!me) return 'wrong'
+    await sql`update wl_sessions set seen_at = now() where token_hash = ${hash} and seen_at < now() - interval '1 day'`
+    return me
+  }
   const code = plainCode(given), hash = await sha(code)
+  // Codes made by the site can't be guessed, so wrong tries by strangers never lock their owners out.
   if (madeCode(code)) {
-    const [me] = await sql<Person[]>`select * from wl_people where code_hash = ${hash} and strong`
+    const [me] = await sql<Person[]>`select * from wl_people where code_hash = ${hash} and strong and (owner or ${shortcut})`
     if (me) return me
   }
-  const who = await sha('try:' + (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim())
+  // For a code that somebody chose, too many wrong tries, from one place or overall, close the door for a while, even to the right code.
+  const who = await sha('try:' + from(req))
   const [t] = await sql`select count(*) filter (where who = ${who} and at > now() - interval '15 minutes')::int mine, count(*)::int everyone from wl_tries where at > now() - interval '1 hour'`
   if (t.mine >= 10 || t.everyone >= 100) return 'wait'
-  const [me] = code ? await sql<Person[]>`select * from wl_people where code_hash = ${hash}` : []
+  const [me] = code ? await sql<Person[]>`select * from wl_people where code_hash = ${hash} and owner` : []
   if (me) return me
   await sql`insert into wl_tries (who) values (${who})`
   await sql`delete from wl_tries where at < now() - interval '1 day'`
   return 'wrong'
 }
 
-/** Uses up an invite: starts a new list, or gives the person it was made for a new code. The phone makes the code, so a lost answer can't lose the list. */
-async function join(token: unknown, code: unknown) {
-  if (!madeCode(code) || typeof token !== 'string') return reply({ error: 'request' }, 400)
-  const token_hash = await sha(token), code_hash = await sha(plainCode(code))
-  const ok = await sql.begin(async (tx) => {
-    const [invite] = await tx`delete from wl_invites where token_hash = ${token_hash} and expires_at > now() returning name, person`
-    if (!invite) return false
-    if (invite.person) await tx`update wl_people set code_hash = ${code_hash}, strong = true where id = ${invite.person}`
-    else await tx`insert into wl_people (id, name, code_hash) values (${crypto.randomUUID()}, ${invite.name}, ${code_hash})`
-    return true
-  })
-  return ok ? reply({ ok: true }) : reply({ error: 'invite' }, 410)
+/** Counts a try before its answer is known, so many at once can't slip through. True when there have been too many. */
+async function tooMany(kind: string, who: string, minutes: number, most: number, everyone = Infinity) {
+  const hash = await sha(kind + ':' + who)
+  await sql`insert into wl_doors (kind, who) values (${kind}, ${hash})`
+  const [t] = await sql`select count(*) filter (where who = ${hash} and at > now() - make_interval(mins => ${minutes}::int))::int mine, count(*)::int everyone from wl_doors where kind = ${kind} and at > now() - interval '1 hour'`
+  return t.mine > most || t.everyone > everyone
+}
+/** Wrong passwords are limited for each username and each network. Phones that are already signed in are never affected. */
+const guessing = async (req: Request, username: string) => (await tooMany('net', from(req), 15, 30, 300)) || (await tooMany('user', username, 15, 10))
+/** After a right answer, that username's tries and this one from the network no longer count. */
+async function forgive(req: Request, username: string) {
+  await sql`delete from wl_doors where kind = 'user' and who = ${await sha('user:' + username)}`
+  await sql`delete from wl_doors where id = (select max(id) from wl_doors where kind = 'net' and who = ${await sha('net:' + from(req))})`
 }
 
-/** Makes a link's secret part. Only its hash is kept. */
-async function invite(name: string, person: string | null) {
-  const token = [...crypto.getRandomValues(new Uint8Array(20))].map((b) => b.toString(16).padStart(2, '0')).join('')
-  await sql`insert into wl_invites (token_hash, name, person) values (${await sha(token)}, ${name}, ${person})`
+/** Signs a phone in and gives it its token. */
+async function session(person: string) {
+  const token = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('')
+  await sql`insert into wl_sessions (token_hash, person) values (${await sha(token)}, ${person})`
   return reply({ token })
 }
 
-/** Inviting and removing people. Only the owner gets here, and it never returns anything from anybody's list. */
-async function people(me: Person, body: Record<string, unknown>) {
-  const id = String(body.id ?? '')
-  await sql`delete from wl_invites where expires_at < now()`
-  switch (body.action) {
-    case 'people':
-      return reply({
-        people: await sql`select id, name, created_at as joined from wl_people where id <> ${me.id} order by created_at`,
-        invites: await sql`select left(token_hash, 16) as id, name, person, expires_at as ends from wl_invites order by created_at`,
-      })
-    case 'invite': {
-      const name = cleanName(body.name)
-      if (!name) return reply({ error: 'request' }, 400)
-      const [n] = await sql`select (select count(*) from wl_people)::int + (select count(*) from wl_invites where person is null)::int as n`
-      return n.n >= MAX_PEOPLE ? reply({ error: 'full' }, 409) : await invite(name, null)
-    }
-    case 'renew': {
-      const [who] = await sql`select id, name from wl_people where id = ${id} and not owner`
-      if (!who) return reply({ error: 'request' }, 400)
-      await sql`delete from wl_invites where person = ${id}`
-      return await invite(who.name, id)
-    }
-    case 'uninvite':
-      await sql`delete from wl_invites where left(token_hash, 16) = ${id}`
-      return reply({ ok: true })
-    case 'remove':
-      await sql`delete from wl_people where id = ${id} and not owner`
-      return reply({ ok: true })
+/** Signing up, signing in, and setting a new password with the backup code. */
+async function enter(req: Request, body: Record<string, unknown>) {
+  const username = cleanUsername(body.username), password = body.password
+  if (body.action === 'signup') {
+    if (!username) return reply({ error: 'username' }, 400)
+    if (!goodPassword(password, username)) return reply({ error: 'password' }, 400)
+    if (!madeCode(body.backup)) return reply({ error: 'request' }, 400)
+    if (await tooMany('signup', from(req), 60, 20, 200)) return reply({ error: 'wait' }, 429)
+    const [n] = await sql`select count(*)::int total, count(*) filter (where created_at > now() - interval '1 day')::int today, count(*) filter (where username = ${username})::int taken from wl_people`
+    if (n.taken) return reply({ error: 'taken' }, 409)
+    if (n.total >= MAX_PEOPLE || n.today >= MAX_A_DAY) return reply({ error: 'closed' }, 409)
+    const id = crypto.randomUUID()
+    const made = await sql`insert into wl_people (id, name, username, pass, code_hash) values (${id}, ${username}, ${username}, ${await hashPassword(password as string)}, ${await sha(plainCode(body.backup))}) on conflict do nothing returning id`
+    return made.length ? await session(id) : reply({ error: 'taken' }, 409)
   }
-  return reply({ error: 'request' }, 400)
+  if (!username) return reply({ error: 'login' }, 401)
+  if (await guessing(req, username)) return reply({ error: 'wait' }, 429)
+  const [who] = await sql<Person[]>`select * from wl_people where username = ${username}`
+  if (body.action === 'login') {
+    if (!(await checkPassword(password, who?.pass)) || !who) return reply({ error: 'login' }, 401)
+  } else {
+    if (!who || !plainCode(body.backup) || (await sha(plainCode(body.backup))) !== who.code_hash) return reply({ error: 'login' }, 401)
+    if (!goodPassword(password, username)) return reply({ error: 'password' }, 400)
+    await sql`update wl_people set pass = ${await hashPassword(password as string)} where id = ${who.id}`
+    await sql`delete from wl_sessions where person = ${who.id}`
+  }
+  await forgive(req, username)
+  return await session(who.id)
+}
+
+/** Adds a username and password to the first list, or changes a password. Other phones are signed out; this one stays in. */
+async function account(req: Request, me: Person, body: Record<string, unknown>, token: string) {
+  const username = me.username ?? cleanUsername(body.username)
+  if (!username) return reply({ error: 'username' }, 400)
+  if (!goodPassword(body.password, username)) return reply({ error: 'password' }, 400)
+  if (me.pass) {
+    if (await guessing(req, username)) return reply({ error: 'wait' }, 429)
+    if (!(await checkPassword(body.current, me.pass))) return reply({ error: 'login' }, 401)
+    await forgive(req, username)
+  }
+  const [taken] = await sql`select 1 from wl_people where username = ${username} and id <> ${me.id}`
+  if (taken) return reply({ error: 'taken' }, 409)
+  await sql`update wl_people set username = ${username}, pass = ${await hashPassword(body.password as string)} where id = ${me.id}`
+  await sql`delete from wl_sessions where person = ${me.id} and token_hash <> ${await sha(token)}`
+  return reply({ ok: true })
 }
 
 const SIZES = ['tops', 'bottoms', 'dresses', 'gym', 'shoes', 'notes']
-const PEOPLE = ['people', 'invite', 'renew', 'uninvite', 'remove']
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: CORS })
@@ -313,9 +341,10 @@ Deno.serve(async (req) => {
       if (!s || s !== (await config('cron_secret'))) return reply({ error: 'code' }, 401)
       return reply(await daily())
     }
-    if (body.action === 'join') return await join(body.invite, body.newCode)
+    if (['signup', 'login', 'reset'].includes(body.action)) return await enter(req, body)
     // The shortcut sends the code with the link, because that takes fewer steps to set up than a header.
-    const me = await access(req, req.headers.get('x-wishlist-code') ?? body.code)
+    const given = req.headers.get('x-wishlist-code') ?? ''
+    const me = await access(req, String(body.code || given), !!body.code)
     if (me === 'wait') return body.code ? new Response('Too many wrong codes. Try again in an hour.', { status: 429 }) : reply({ error: 'wait' }, 429)
     if (me === 'wrong') return body.code ? new Response("The wishlist code in this shortcut isn't right.", { status: 401 }) : reply({ error: 'code' }, 401)
     if (body.code) return new Response(await share(me, linkIn(body.link)), { headers: { 'content-type': 'text/plain; charset=utf-8' } })
@@ -323,14 +352,13 @@ Deno.serve(async (req) => {
     if (['put', 'patch', 'delete'].includes(body.action) && body.col !== 'settings' && (!['items', 'codes'].includes(body.col) || !/^[\w-]{1,80}$/.test(id))) return reply({ error: 'request' }, 400)
     if (JSON.stringify(body.data ?? {}).length > 40000) return reply({ error: 'request' }, 400)
     if (['check', 'others'].includes(body.action) && !(await sql`select 1 from wl_items where person = ${me.id} and id = ${id}`).length) return reply({ error: 'request' }, 400)
-    if (PEOPLE.includes(body.action)) return me.owner ? await people(me, body) : reply({ error: 'request' }, 403)
     switch (body.action) {
       case 'state': {
         const { limit = null, sizes = {} } = me.settings
         return reply({
           items: await sql`select id, data from wl_items where person = ${me.id}`,
           codes: await seenBy(me, await sql<{ id: string; data: Record<string, unknown> }[]>`select id, data from wl_codes`),
-          limit, sizes, name: me.name, owner: me.owner, vapid: (await vapid()).publicKey,
+          limit, sizes, username: me.username, owner: me.owner, vapid: (await vapid()).publicKey,
         })
       }
       case 'put':
@@ -362,12 +390,16 @@ Deno.serve(async (req) => {
         if (body.col !== 'items') return reply({ error: 'request' }, 400)
         await sql`delete from wl_items where person = ${me.id} and id = ${id}`
         return reply({ ok: true })
-      case 'newcode': {
-        // Phones and shortcuts with the old code stop working, so this also shuts out anyone who got hold of it.
-        if (!madeCode(body.newCode)) return reply({ error: 'request' }, 400)
+      case 'account':
+        return await account(req, me, body, given)
+      case 'signout':
+        await sql`delete from wl_sessions where person = ${me.id} and token_hash = ${await sha(given)}`
+        return reply({ ok: true })
+      case 'newcode':
+        // The first list's code was chosen by hand and is in use on several phones, so it isn't replaced from here.
+        if (me.owner || !madeCode(body.newCode)) return reply({ error: 'request' }, 400)
         await sql`update wl_people set code_hash = ${await sha(plainCode(body.newCode))}, strong = true where id = ${me.id}`
         return reply({ ok: true })
-      }
       case 'leave':
         if (me.owner) return reply({ error: 'request' }, 400)
         await sql`delete from wl_people where id = ${me.id}`

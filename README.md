@@ -7,7 +7,7 @@ A phone-friendly shopping wishlist: price drops, restock and size alerts, "wait 
 - `docs/gift.html` and `supabase/functions/wishlist-gift/` are the gift page: a separate page with its own code, where items can be marked as bought.
 - `supabase/migrations/` sets up the database and the twice-daily price check.
 
-The lists are not in this repo. They live in Supabase, and every request needs a person's private code, which is stored only as a hash.
+The lists are not in this repo. They live in Supabase, and every request needs a signed-in phone or a private code. Passwords, tokens and codes are stored only as hashes.
 
 ## Working on it
 
@@ -17,10 +17,12 @@ The lists are not in this repo. They live in Supabase, and every request needs a
 
 ## People
 
-Each person in `wl_people` has a private code and a separate list, settings, phones and code marks. There are no usernames: the code says who it is.
+Anyone can sign up with a username and password. Each person in `wl_people` has a separate list, settings, phones and code marks.
 
-- The first list (`owner`) can invite people from its Account window. An invite link works once, for a week, and carries a random token after the `#`, so it never reaches a server log. Only hashes of tokens and codes are stored.
-- The phone makes the new code (16 random characters). A code like that can't be guessed, so wrong tries by strangers never lock its owner out. The first list has a code somebody chose (`strong` is false), so tries at it are limited.
+- Passwords are kept as salted PBKDF2 (600,000 rounds). Signing in gives the phone a random token, kept as a hash in `wl_sessions`, which lasts until 180 days without use. Changing a password signs other phones out.
+- There are no emails. The phone makes a backup code at sign-up, which sets a new password (`reset`) and is what the iPhone shortcut sends. In the shortcut it can save things, never read or change the list.
+- The first list (`owner`) also opens with its own private code, which somebody chose, so tries at it are limited (`wl_tries`). It can add a username and password as well.
+- `wl_doors` counts tries at signing in and up. Ten wrong passwords close a username for 15 minutes, but never for phones already signed in. Sign-ups stop at 25 a day and 100 in all (`MAX_A_DAY`, `MAX_PEOPLE`), which keeps the price checks and database within the free plan.
 - **Every query on `wl_items`, `wl_subs` and `wl_code_marks` must say whose rows it means.** `test/people.test.js` checks this, and the database refuses an item with no person.
 - `wl_codes` is shared, but people only see codes for shops on their own list, so nobody learns where someone else shops. "Didn't work" and "Got it" go in `wl_code_marks`.
 - Never deploy a backend from before `0006_people_live.sql`: it knows only one list. That migration also empties `access_hash`, so an old copy lets nobody in.
@@ -34,7 +36,7 @@ Marks live in `wl_gifts`. The `wishlist` function must never read or return that
 
 ## Sharing from a shop
 
-On Android the installed site is in the Share menu through `share_target` in the manifest. iPhones don't support that, so a shortcut posts `{ code, link }` to the backend, which answers in plain text. The steps are in the app under Save something, and `docs/get.html` links to an iCloud copy of the shortcut, with the file as a fallback. If the shortcut changes, make a new iCloud link too.
+On Android the installed site is in the Share menu through `share_target` in the manifest. iPhones don't support that, so a shortcut posts `{ code, link }`, with the backup code or the first list's private code, to the backend, which answers in plain text. The steps are in the app under Save something, and `docs/get.html` links to an iCloud copy of the shortcut, with the file as a fallback. If the shortcut changes, make a new iCloud link too.
 
 `shortcut/Wishlist.plist` is that shortcut's source, with no code in it: it asks for the code when it is added. Phones only accept a signed copy, made on a Mac with `cp Wishlist.plist unsigned.shortcut && shortcuts sign --mode anyone --input unsigned.shortcut --output Wishlist.shortcut`.
 

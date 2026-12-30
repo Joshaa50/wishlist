@@ -159,9 +159,6 @@ for(const d of document.querySelectorAll('dialog')){
  d.addEventListener('click',e=>{const r=d.getBoundingClientRect();if(e.target.closest('[data-close]')||(e.target===d&&!d.querySelector('form')&&(e.clientY<r.top||e.clientY>r.bottom||e.clientX<r.left||e.clientX>r.right)))d.close()})
 }
 watchChart($('sheet'),()=>items.find(x=>x.id===viewing))
-$('gate').addEventListener('submit',async e=>{e.preventDefault();store.setCode($('code').value);$('gerr').hidden=true
- try{await store.refresh()}catch(x){store.setCode('');$('gerr').textContent=x.code==='code'?"That code isn't right. Check it and try again.":x.code==='wait'?'Too many wrong tries. Wait an hour, then try again.':"Can't reach your list right now. Check your connection and try again.";$('gerr').hidden=false;return}
- start()})
 // Sharing: Android puts the installed app in its Share menu and opens it here. An iPhone needs a shortcut, which saves through the backend.
 let shared=null;{const q=new URLSearchParams(location.search);if(q.has('text')||q.has('url')||q.has('title')){shared=link([q.get('url'),q.get('text'),q.get('title')].filter(Boolean).join(' '));history.replaceState(null,'',location.pathname+location.hash)}}
 function takeShared(){if(shared===null)return;const u=shared;shared=null;u?addLink(u):toast("That didn't include a link. Open the item's page and share it from there.")}
@@ -176,7 +173,7 @@ $('tipgo').onclick=()=>$('more').click();$('tipno').onclick=()=>{keep('wlTip2','
 if(navigator.standalone)$('getit').href=new URL('./get.html',location.href).href.replace('https:','x-safari-https:')
 function showPhone(p){for(const k of ['iphone','android']){$('for-'+k).hidden=k!==p;$('pick-'+k).setAttribute('aria-pressed',k===p)}}
 $('share').addEventListener('click',async e=>{const p=e.target.closest('[data-phone]'),c=e.target.closest('[data-give]');if(p)showPhone(p.dataset.phone);if(c)try{await navigator.clipboard.writeText(c.dataset.give==='code'?store.code():API);c.textContent='Copied';setTimeout(()=>c.textContent='Copy '+c.dataset.give,2500)}catch{toast('Copying is blocked here.')}})
-const gate=()=>{$('app').hidden=$('add').hidden=true;$('gate').hidden=false}
+const gate=()=>{$('app').hidden=$('add').hidden=true;people.gate()}
 async function alerts(){
  const can='serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window
  let sub=null;if(can){try{sub=await(await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription()}catch{}}
@@ -200,5 +197,5 @@ function start(){
 }
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{})
 const given=location.hash.match(/^#code=([\w-]+)$/);if(given){store.setCode(given[1]);history.replaceState(null,'',location.pathname)}
-const people=setUpPeople({store,toast,esc,day,start,stopAlerts})
-people.joining()?people.showJoin():store.hasCode()?start():gate()
+const people=setUpPeople({store,toast,esc,start,stopAlerts})
+store.hasCode()?start():gate()

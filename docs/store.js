@@ -1,11 +1,9 @@
-// Talks to the wishlist edge function. Every request carries the person's private code.
+// Talks to the wishlist edge function. Every request carries this phone's sign-in token, or the first list's private code.
 export const API = 'https://plozffkyyqzwfmdqfttq.supabase.co/functions/v1/wishlist'
 
 const read = (k) => { try { return localStorage[k] || '' } catch { return '' } }
 const keep = (k, v) => { try { v ? (localStorage[k] = v) : localStorage.removeItem(k) } catch {} }
 let code = read('wlCode')
-// A changed code that the backend hasn't confirmed yet.
-let next = read('wlNext')
 let last = null
 let changed = () => {}
 let failed = () => {}
@@ -15,12 +13,10 @@ async function call(action, body = {}) {
   try {
     r = await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json', 'x-wishlist-code': code }, body: JSON.stringify({ ...body, action }) })
   } catch { throw { code: 'unavailable' } }
-  if (r.status === 401 && next) { store.setCode(next); store.setNext(''); return call(action, body) }
-  if (r.status === 401) throw { code: 'code' }
-  if (r.status === 429) throw { code: 'wait' }
-  if (r.status === 410) throw { code: 'invite' }
-  if (r.status === 409) throw { code: 'full' }
-  if (!r.ok) throw { code: 'unavailable' }
+  if (!r.ok) {
+    const why = (await r.json().catch(() => null))?.error
+    throw { code: ['code', 'wait', 'login', 'taken', 'closed', 'full', 'username', 'password'].includes(why) ? why : 'unavailable' }
+  }
   return r.json()
 }
 
@@ -28,7 +24,7 @@ const flat = (rows) => rows.map((r) => ({ ...r.data, id: r.id }))
 async function refresh() {
   const s = await call('state')
   store.vapid = s.vapid
-  store.me = { name: s.name, owner: !!s.owner }
+  store.me = { username: s.username ?? '', owner: !!s.owner }
   const state = { items: flat(s.items), codes: flat(s.codes), limit: s.limit, sizes: s.sizes ?? {} }
   if (JSON.stringify(state) !== JSON.stringify(last)) { last = state; changed(state) }
 }
@@ -50,7 +46,6 @@ export const store = {
   collection: (name) => ({ doc: (id = crypto.randomUUID()) => doc(name + '/' + id) }),
   hasCode: () => !!code,
   code: () => code,
-  setNext(c) { next = c; keep('wlNext', c) },
   setCode(c) { code = c.trim(); last = null; keep('wlCode', code) },
   onChange(next, error) {
     changed = next
