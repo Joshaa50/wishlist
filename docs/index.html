@@ -17,9 +17,10 @@
 </head>
 <body>
 <main>
-<form id="gate" hidden><h1>Wishlist</h1><p>Enter your private code to open your list. You only need to do this once on each phone.</p><label for="code">Private code<input id="code" autocomplete="off" autocapitalize="none" spellcheck="false"></label><p id="gerr" role="alert" class="drop" hidden></p><button class="main">Open my list</button></form>
+<form id="gate" hidden><h1>Wishlist</h1><p>Enter your private code to open your list. You only need to do this once on each phone.</p><p class="soft">New here? Ask someone who uses it for an invite link, and you get your own list.</p><label for="code">Private code<input id="code" autocomplete="off" autocapitalize="none" spellcheck="false"></label><p id="gerr" role="alert" class="drop" hidden></p><button class="main">Open my list</button></form>
+<form id="join" hidden></form>
 <div id="app" hidden>
-<div class="top"><header><h1>Wishlist</h1><span class="tools"><button id="mysizes">Sizes</button><button id="more" hidden>Alerts</button></span></header>
+<div class="top"><header><h1>Wishlist</h1><span class="tools"><button id="mysizes">Sizes</button><button id="more" hidden>Alerts</button><button id="who" hidden>Account</button></span></header>
 <p class="saving" id="saving" hidden></p><button id="budget" hidden></button></div>
 <div class="under">
 <div id="nudges"></div>
@@ -69,6 +70,7 @@
 <p class="soft">Added it before and can't see it in the Share menu? Remove the icon and install it again. Your list is safe.</p></div>
 <button class="plain" id="shclose">Close</button></div></dialog>
 <dialog id="alerts" aria-labelledby="at"><div class="sheet"><h2 id="at">Phone alerts</h2><p id="ainfo"></p><ol class="steps" id="ahome" hidden><li>Open this page in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>.</li><li>Open Wishlist from the new icon and enter your code.</li><li>Tap <b>Alerts</b>, then <b>Turn on alerts</b>.</li></ol><button class="main" id="aon" hidden>Turn on alerts</button><button class="main" id="atest" hidden>Send a test alert</button><button id="aoff" hidden>Turn off alerts on this phone</button><button class="plain" id="aclose">Close</button></div></dialog>
+<dialog id="account" aria-labelledby="act"><div class="sheet" id="acct"></div></dialog>
 <dialog id="view"><div class="sheet" id="sheet"></div></dialog>
 <dialog id="outfit" aria-labelledby="ot"><form id="of" novalidate><h2 id="ot">Make an outfit</h2>
 <label for="oname">Name<input id="oname" autocomplete="off" maxlength="40"></label>

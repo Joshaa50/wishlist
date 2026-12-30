@@ -1,4 +1,4 @@
-// Talks to the wishlist edge function. Every request carries the list's private code.
+// Talks to the wishlist edge function. Every request carries the person's private code.
 export const API = 'https://plozffkyyqzwfmdqfttq.supabase.co/functions/v1/wishlist'
 
 const read = (k) => { try { return localStorage[k] || '' } catch { return '' } }
@@ -15,6 +15,8 @@ async function call(action, body = {}) {
   } catch { throw { code: 'unavailable' } }
   if (r.status === 401) throw { code: 'code' }
   if (r.status === 429) throw { code: 'wait' }
+  if (r.status === 410) throw { code: 'invite' }
+  if (r.status === 409) throw { code: 'full' }
   if (!r.ok) throw { code: 'unavailable' }
   return r.json()
 }
@@ -23,6 +25,7 @@ const flat = (rows) => rows.map((r) => ({ ...r.data, id: r.id }))
 async function refresh() {
   const s = await call('state')
   store.vapid = s.vapid
+  store.me = { name: s.name, owner: !!s.owner }
   const next = { items: flat(s.items), codes: flat(s.codes), limit: s.limit, sizes: s.sizes ?? {} }
   if (JSON.stringify(next) !== JSON.stringify(last)) { last = next; changed(next) }
 }
@@ -36,6 +39,7 @@ function doc(path) {
 
 export const store = {
   vapid: null,
+  me: null,
   call,
   refresh,
   poll,

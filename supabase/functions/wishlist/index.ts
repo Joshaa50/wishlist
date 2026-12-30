@@ -3,8 +3,10 @@ import webpush from 'npm:web-push@3.6.7'
 import { betterStock, boardFor, linkIn, nameFor, newsFor, originalPrice, parseProduct, safeUrl, shopFor, shopifyUrl } from './parse.js'
 import { identity, sameProduct } from './elsewhere.js'
 import { codeId, codesIn, NOT_FOR_CODES, productLinks, SHOPS } from './search.js'
+import { cleanName, codesFor, madeCode, plainCode, pushUrl } from './people.js'
 
-// Deployed with verify_jwt off: every request must carry the list's private code or the scheduler's secret.
+// Deployed with verify_jwt off: every request must carry a person's private code, an unused invite or the scheduler's secret.
+// Every query on wl_items, wl_subs or wl_code_marks must say whose rows it means. test/people.test.js checks that.
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { max: 2, prepare: false })
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type, x-wishlist-code', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'content-type': 'application/json' } })
@@ -18,8 +20,12 @@ async function vapid() {
   return await config('vapid')
 }
 
-async function push(text: string, only?: string) {
-  const subs = only ? await sql`select endpoint, sub from wl_subs where endpoint = ${only}` : await sql`select endpoint, sub from wl_subs`
+type Person = { id: string; name: string; owner: boolean; settings: Record<string, unknown>; shops: string[]; created_at: Date }
+const MAX_PEOPLE = 30, MAX_ITEMS = 300
+
+/** Sends an alert to one person's phones, or to just one of them. */
+async function push(person: string, text: string, only?: string) {
+  const subs = await sql`select endpoint, sub from wl_subs where person = ${person} ${only ? sql`and endpoint = ${only}` : sql``}`
   if (!subs.length) return 0
   let sent = 0
   const k = await vapid()
@@ -27,7 +33,7 @@ async function push(text: string, only?: string) {
   await Promise.all(subs.map(async (s) => {
     try { await webpush.sendNotification(s.sub, JSON.stringify({ title: 'Wishlist', body: text })); sent++ } catch (e) {
       const status = (e as { statusCode?: number }).statusCode
-      if (status === 404 || status === 410) await sql`delete from wl_subs where endpoint = ${s.endpoint}`
+      if (status === 404 || status === 410) await sql`delete from wl_subs where person = ${person} and endpoint = ${s.endpoint}`
       else console.error('push failed', status)
     }
   }))
@@ -99,9 +105,9 @@ async function others(id: string) {
   return { searched }
 }
 
-/** Looks for new codes at the shops on the list, each at most every six hours. */
-async function findCodes() {
-  const shops = (await sql`select distinct data->>'shop' shop from wl_items where data->>'bought' is null and data->>'shop' <> ''`).map((r) => r.shop as string).slice(0, 8)
+/** Looks for new codes at the shops on this person's list, each at most every six hours. */
+async function findCodes(me: Person) {
+  const shops = (await sql`select distinct data->>'shop' shop from wl_items where person = ${me.id} and data->>'bought' is null and data->>'shop' <> ''`).map((r) => r.shop as string).slice(0, 8)
   const seen = (await config('code_search')) ?? {}, due = shops.filter((s) => !(Date.now() - Date.parse(seen[s] ?? '') < 6 * HOUR))
   const known = new Set((await sql`select data->>'shop' shop, data->>'code' code from wl_codes`).map((c) => codeId(c.shop, c.code ?? '')))
   let added = 0, failed = 0
@@ -161,80 +167,171 @@ async function check(id: string) {
   return news
 }
 
+const full = async (me: Person) => (await sql`select count(*)::int n from wl_items where person = ${me.id}`)[0].n >= MAX_ITEMS
+
 /** Saves an item from its link. One that is already on the list is left as it is. */
-async function add(link: string) {
-  const same = (await sql`select id from wl_items where data->>'url' = ${link} and data->>'bought' is null limit 1`)[0]
+async function add(me: Person, link: string) {
+  const same = (await sql`select id from wl_items where person = ${me.id} and data->>'url' = ${link} and data->>'bought' is null limit 1`)[0]
   if (same) return { id: same.id, existing: true }
+  if (await full(me)) return { full: true }
   const id = crypto.randomUUID(), name = nameFor(link)
   const item = { name, autoName: true, url: link, shop: shopFor(link), board: boardFor(link, name), size: '', waitUntil: null, addedAt: now() }
-  await sql`insert into wl_items (id, data) values (${id}, ${sql.json(item)})`
+  await sql`insert into wl_items (id, person, data) values (${id}, ${me.id}, ${sql.json(item)})`
   return { id, existing: false }
 }
 
 /** For the iPhone shortcut: saves the shared link, reads the shop, and answers in words to show on the phone. */
-async function share(link: string | null) {
+async function share(me: Person, link: string | null) {
   if (!link) return "That didn't include a link to an item. Open the item's page and share it from there."
-  const { id, existing } = await add(link)
+  const { id, existing } = await add(me, link)
+  if (!id) return 'Your wishlist is full. Remove a few things first.'
   if (!existing) await check(id)
   const item = (await sql`select data from wl_items where id = ${id}`)[0]?.data
   if (existing) return `${item.name} is already on your wishlist`
   return typeof item.price === 'number' ? `Saved ${item.name} at £${item.price.toFixed(2)}` : `Saved ${item.name}. ${item.shop} didn't show a price, so add it in the wishlist.`
 }
 
+/** Checks everybody's items, the longest unchecked first. What doesn't fit in one run is left for the next, a few minutes later. */
 async function daily() {
-  const items = await sql`select id, data from wl_items where data->>'bought' is null`
+  const until = Date.now() + 100_000
+  const items = await sql`select id, person, data from wl_items where data->>'bought' is null and coalesce(data->>'triedAt', '') < ${new Date(Date.now() - 2 * HOUR).toISOString()} order by data->>'triedAt' nulls first`
+  const left = items.length
   let checked = 0
-  for (const { id, data } of items) {
-    const news = await check(id)
-    checked++
-    if (news) await push(news.text)
-    if (data.waitUntil && Date.parse(data.waitUntil) <= Date.now() && data.waitNotified !== data.waitUntil) {
-      await patchItem(id, { waitNotified: data.waitUntil })
-      await push(`You waited it out. Still want ${data.name}?`)
+  const worker = async () => {
+    for (let row; Date.now() < until && (row = items.shift());) {
+      const { id, person, data } = row
+      // One item that goes wrong must not stop everybody else's.
+      try {
+        await patchItem(id, { triedAt: now() })
+        const news = await check(id)
+        checked++
+        if (news) await push(person, news.text)
+        if (data.waitUntil && Date.parse(data.waitUntil) <= Date.now() && data.waitNotified !== data.waitUntil) {
+          await patchItem(id, { waitNotified: data.waitUntil })
+          await push(person, `You waited it out. Still want ${data.name}?`)
+        }
+      } catch (e) { console.error('check failed', id, e) }
     }
   }
-  for (const c of await sql`update wl_codes set notified = true where not notified and data->>'dead' is distinct from 'true' returning data`) await push(c.data.code ? `New ${c.data.shop} code to try: ${c.data.code}${c.data.deal ? ', ' + c.data.deal : ''}` : `${c.data.shop} sale: ${c.data.deal}`)
-  return { checked }
+  await Promise.all([worker(), worker(), worker(), worker()])
+  const fresh = await sql`update wl_codes set notified = true where not notified and data->>'dead' is distinct from 'true' returning id, data`
+  if (fresh.length) for (const person of await sql<Person[]>`select * from wl_people`) {
+    for (const c of await seenBy(person, fresh)) await push(person.id, c.data.code ? `New ${c.data.shop} code to try: ${c.data.code}${c.data.deal ? ', ' + c.data.deal : ''}` : `${c.data.shop} sale: ${c.data.deal}`)
+  }
+  return { checked, left: left - checked }
 }
 
-/** Checks the private code. Too many wrong tries, from one place or overall, close the door for a while, even to the right code. */
-async function access(req: Request, given: unknown): Promise<'ok' | 'wrong' | 'wait'> {
+/** Which of these codes one person sees, with their own hidden and seen marks. */
+async function seenBy(me: Person, codes: readonly { id: string; data: Record<string, unknown> }[]) {
+  const shops = await sql`select distinct data->>'shop' shop from wl_items where person = ${me.id}`
+  return codesFor(me, codes, await sql`select code_id, dead, seen from wl_code_marks where person = ${me.id}`, shops.map((s) => s.shop))
+}
+
+/** Finds whose code this is. Codes made by the site can't be guessed, so wrong tries by strangers never lock their owners out.
+ *  For a code that somebody chose, too many wrong tries, from one place or overall, close the door for a while, even to the right code. */
+async function access(req: Request, given: unknown): Promise<Person | 'wrong' | 'wait'> {
+  const code = plainCode(given), hash = await sha(code)
+  if (madeCode(code)) {
+    const [me] = await sql<Person[]>`select * from wl_people where code_hash = ${hash} and strong`
+    if (me) return me
+  }
   const who = await sha('try:' + (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim())
   const [t] = await sql`select count(*) filter (where who = ${who} and at > now() - interval '15 minutes')::int mine, count(*)::int everyone from wl_tries where at > now() - interval '1 hour'`
   if (t.mine >= 10 || t.everyone >= 100) return 'wait'
-  const code = String(given ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
-  if (code && (await sha(code)) === (await config('access_hash'))) return 'ok'
+  const [me] = code ? await sql<Person[]>`select * from wl_people where code_hash = ${hash}` : []
+  if (me) return me
   await sql`insert into wl_tries (who) values (${who})`
   await sql`delete from wl_tries where at < now() - interval '1 day'`
   return 'wrong'
 }
 
+/** Uses up an invite: starts a new list, or gives the person it was made for a new code. The phone makes the code, so a lost answer can't lose the list. */
+async function join(token: unknown, code: unknown) {
+  if (!madeCode(code) || typeof token !== 'string') return reply({ error: 'request' }, 400)
+  const token_hash = await sha(token), code_hash = await sha(plainCode(code))
+  const ok = await sql.begin(async (tx) => {
+    const [invite] = await tx`delete from wl_invites where token_hash = ${token_hash} and expires_at > now() returning name, person`
+    if (!invite) return false
+    if (invite.person) await tx`update wl_people set code_hash = ${code_hash}, strong = true where id = ${invite.person}`
+    else await tx`insert into wl_people (id, name, code_hash) values (${crypto.randomUUID()}, ${invite.name}, ${code_hash})`
+    return true
+  })
+  return ok ? reply({ ok: true }) : reply({ error: 'invite' }, 410)
+}
+
+/** Makes a link's secret part. Only its hash is kept. */
+async function invite(name: string, person: string | null) {
+  const token = [...crypto.getRandomValues(new Uint8Array(20))].map((b) => b.toString(16).padStart(2, '0')).join('')
+  await sql`insert into wl_invites (token_hash, name, person) values (${await sha(token)}, ${name}, ${person})`
+  return reply({ token })
+}
+
+/** Inviting and removing people. Only the owner gets here, and it never returns anything from anybody's list. */
+async function people(me: Person, body: Record<string, unknown>) {
+  const id = String(body.id ?? '')
+  await sql`delete from wl_invites where expires_at < now()`
+  switch (body.action) {
+    case 'people':
+      return reply({
+        people: await sql`select id, name, created_at as joined from wl_people where id <> ${me.id} order by created_at`,
+        invites: await sql`select left(token_hash, 16) as id, name, person, expires_at as ends from wl_invites order by created_at`,
+      })
+    case 'invite': {
+      const name = cleanName(body.name)
+      if (!name) return reply({ error: 'request' }, 400)
+      const [n] = await sql`select (select count(*) from wl_people)::int + (select count(*) from wl_invites where person is null)::int as n`
+      return n.n >= MAX_PEOPLE ? reply({ error: 'full' }, 409) : await invite(name, null)
+    }
+    case 'renew': {
+      const [who] = await sql`select id, name from wl_people where id = ${id} and not owner`
+      if (!who) return reply({ error: 'request' }, 400)
+      await sql`delete from wl_invites where person = ${id}`
+      return await invite(who.name, id)
+    }
+    case 'uninvite':
+      await sql`delete from wl_invites where left(token_hash, 16) = ${id}`
+      return reply({ ok: true })
+    case 'remove':
+      await sql`delete from wl_people where id = ${id} and not owner`
+      return reply({ ok: true })
+  }
+  return reply({ error: 'request' }, 400)
+}
+
 const SIZES = ['tops', 'bottoms', 'dresses', 'gym', 'shoes', 'notes']
-const TABLES: Record<string, string> = { items: 'wl_items', codes: 'wl_codes' }
+const PEOPLE = ['people', 'invite', 'renew', 'uninvite', 'remove']
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: CORS })
   if (req.method !== 'POST') return reply({ error: 'method' }, 405)
   try {
-    const body = await req.json()
+    const raw = await req.text()
+    if (raw.length > 60000) return reply({ error: 'request' }, 400)
+    const body = JSON.parse(raw)
     if (body.action === 'daily') {
       const s = req.headers.get('x-cron-secret')
       if (!s || s !== (await config('cron_secret'))) return reply({ error: 'code' }, 401)
       return reply(await daily())
     }
+    if (body.action === 'join') return await join(body.invite, body.newCode)
     // The shortcut sends the code with the link, because that takes fewer steps to set up than a header.
-    const door = await access(req, req.headers.get('x-wishlist-code') ?? body.code)
-    if (door === 'wait') return body.code ? new Response('Too many wrong codes. Try again in an hour.', { status: 429 }) : reply({ error: 'wait' }, 429)
-    if (door === 'wrong') return body.code ? new Response("The wishlist code in this shortcut isn't right.", { status: 401 }) : reply({ error: 'code' }, 401)
-    if (body.code) return new Response(await share(linkIn(body.link)), { headers: { 'content-type': 'text/plain; charset=utf-8' } })
+    const me = await access(req, req.headers.get('x-wishlist-code') ?? body.code)
+    if (me === 'wait') return body.code ? new Response('Too many wrong codes. Try again in an hour.', { status: 429 }) : reply({ error: 'wait' }, 429)
+    if (me === 'wrong') return body.code ? new Response("The wishlist code in this shortcut isn't right.", { status: 401 }) : reply({ error: 'code' }, 401)
+    if (body.code) return new Response(await share(me, linkIn(body.link)), { headers: { 'content-type': 'text/plain; charset=utf-8' } })
     const id = String(body.id ?? '')
-    const table = TABLES[body.col]
-    if (['put', 'patch', 'delete'].includes(body.action) && body.col !== 'settings' && (!table || !/^[\w-]{1,80}$/.test(id))) return reply({ error: 'request' }, 400)
+    if (['put', 'patch', 'delete'].includes(body.action) && body.col !== 'settings' && (!['items', 'codes'].includes(body.col) || !/^[\w-]{1,80}$/.test(id))) return reply({ error: 'request' }, 400)
     if (JSON.stringify(body.data ?? {}).length > 40000) return reply({ error: 'request' }, 400)
+    if (['check', 'others'].includes(body.action) && !(await sql`select 1 from wl_items where person = ${me.id} and id = ${id}`).length) return reply({ error: 'request' }, 400)
+    if (PEOPLE.includes(body.action)) return me.owner ? await people(me, body) : reply({ error: 'request' }, 403)
     switch (body.action) {
       case 'state': {
-        const settings = await config('settings')
-        return reply({ items: await sql`select id, data from wl_items`, codes: await sql`select id, data from wl_codes`, limit: settings?.limit ?? null, sizes: settings?.sizes ?? {}, vapid: (await vapid()).publicKey })
+        const { limit = null, sizes = {} } = me.settings
+        return reply({
+          items: await sql`select id, data from wl_items where person = ${me.id}`,
+          codes: await seenBy(me, await sql`select id, data from wl_codes`),
+          limit, sizes, name: me.name, owner: me.owner, vapid: (await vapid()).publicKey,
+        })
       }
       case 'put':
         if (body.col === 'settings') {
@@ -242,24 +339,45 @@ Deno.serve(async (req) => {
           const d = body.data ?? {}, next: Record<string, unknown> = {}
           if ('limit' in d) next.limit = typeof d.limit === 'number' ? d.limit : null
           if ('sizes' in d) next.sizes = Object.fromEntries(SIZES.map((k) => [k, String(d.sizes?.[k] ?? '').trim().slice(0, k === 'notes' ? 300 : 40)]))
-          await sql`insert into wl_config values ('settings', ${sql.json(next as never)}) on conflict (key) do update set value = wl_config.value || excluded.value`
-        } else if (body.col === 'items') await sql`insert into wl_items (id, data) values (${id}, ${sql.json(body.data)}) on conflict (id) do update set data = excluded.data, updated_at = now()`
-        else return reply({ error: 'request' }, 400)
+          await sql`update wl_people set settings = settings || ${sql.json(next as never)} where id = ${me.id}`
+        } else if (body.col === 'items' && body.data && typeof body.data === 'object' && !Array.isArray(body.data)) {
+          if (await full(me)) return reply({ error: 'full' }, 409)
+          // An id that is already on somebody else's list is refused, never overwritten.
+          const saved = await sql`insert into wl_items (id, person, data) values (${id}, ${me.id}, ${sql.json(body.data)})
+            on conflict (id) do update set data = excluded.data, updated_at = now() where wl_items.person = ${me.id} returning id`
+          if (!saved.length) return reply({ error: 'request' }, 400)
+        } else return reply({ error: 'request' }, 400)
         return reply({ ok: true })
       case 'patch':
-        if (!table) return reply({ error: 'request' }, 400)
-        await sql`update ${sql(table)} set data = data || ${sql.json(body.data)} where id = ${id}`
+        if (!body.data || typeof body.data !== 'object' || Array.isArray(body.data)) return reply({ error: 'request' }, 400)
+        if (body.col === 'items') await sql`update wl_items set data = data || ${sql.json(body.data)} where person = ${me.id} and id = ${id} and length(data::text) < 100000`
+        else if (body.col === 'codes') {
+          // The code itself is shared, so only this person's view of it changes.
+          const { dead, isNew } = body.data, flag = (v: unknown) => (typeof v === 'boolean' ? v : null)
+          await sql`insert into wl_code_marks (person, code_id, dead, seen) select ${me.id}, id, ${flag(dead)}::boolean, ${isNew === false ? true : null}::boolean from wl_codes where id = ${id}
+            on conflict (person, code_id) do update set dead = coalesce(excluded.dead, wl_code_marks.dead), seen = coalesce(excluded.seen, wl_code_marks.seen)`
+        } else return reply({ error: 'request' }, 400)
         return reply({ ok: true })
       case 'delete':
         if (body.col !== 'items') return reply({ error: 'request' }, 400)
-        await sql`delete from wl_items where id = ${id}`
+        await sql`delete from wl_items where person = ${me.id} and id = ${id}`
+        return reply({ ok: true })
+      case 'newcode': {
+        // Phones and shortcuts with the old code stop working, so this also shuts out anyone who got hold of it.
+        if (!madeCode(body.newCode)) return reply({ error: 'request' }, 400)
+        await sql`update wl_people set code_hash = ${await sha(plainCode(body.newCode))}, strong = true where id = ${me.id}`
+        return reply({ ok: true })
+      }
+      case 'leave':
+        if (me.owner) return reply({ error: 'request' }, 400)
+        await sql`delete from wl_people where id = ${me.id}`
         return reply({ ok: true })
       case 'preview': {
         try { return reply(await readShop(String(body.url), String(body.size ?? ''))) } catch { return reply({ note: "The shop's page didn't load." }) }
       }
       case 'add': {
         const link = linkIn(body.link)
-        return link ? reply(await add(link)) : reply({ error: 'request' }, 400)
+        return link ? reply(await add(me, link)) : reply({ error: 'request' }, 400)
       }
       case 'check':
         await check(id)
@@ -267,15 +385,15 @@ Deno.serve(async (req) => {
       case 'others':
         return reply(await others(id))
       case 'codes':
-        return reply(await findCodes())
+        return reply(await findCodes(me))
       case 'subscribe':
-        if (!safeUrl(body.sub?.endpoint)) return reply({ error: 'request' }, 400)
-        await sql`insert into wl_subs (endpoint, sub) values (${body.sub.endpoint}, ${sql.json(body.sub)}) on conflict (endpoint) do update set sub = excluded.sub`
+        if (!pushUrl(body.sub?.endpoint)) return reply({ error: 'request' }, 400)
+        await sql`insert into wl_subs (endpoint, person, sub) values (${body.sub.endpoint}, ${me.id}, ${sql.json(body.sub)}) on conflict (endpoint) do update set sub = excluded.sub, person = excluded.person`
         return reply({ ok: true })
       case 'testpush':
-        return reply({ sent: await push('Alerts are working. You will hear about price drops, sales and codes here.', String(body.endpoint)) })
+        return reply({ sent: await push(me.id, 'Alerts are working. You will hear about price drops, sales and codes here.', String(body.endpoint)) })
       case 'unsubscribe':
-        await sql`delete from wl_subs where endpoint = ${String(body.endpoint)}`
+        await sql`delete from wl_subs where person = ${me.id} and endpoint = ${String(body.endpoint)}`
         return reply({ ok: true })
     }
     return reply({ error: 'request' }, 400)

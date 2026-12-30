@@ -4,6 +4,7 @@ import { cheaper, elsewhere, extraLine } from './elsewhere.js'
 import { historyHtml, watchChart } from './history.js'
 import { fillSize, kindOf, sizeNote, stockOf } from './sizes.js'
 import { setUpOutfits, TAB as OUTFITS } from './outfits.js'
+import { setUpPeople } from './people.js'
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),num=v=>typeof v==='number'&&isFinite(v)
 const gbp=n=>num(n)?new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(n):''
 const day=t=>{const d=new Date(t);return isNaN(d)?'':d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})}
@@ -91,7 +92,7 @@ function sheet(){const i=items.find(x=>x.id===viewing);if(!i)return $('view').cl
  const u=/^https:\/\//.test(i.url||'')?i.url:''
  $('sheet').innerHTML=`<div><small class="soft">${esc(i.shop||'')}${i.board?', '+esc(i.board):''}</small><h2>${esc(i.name)}</h2></div>${pic(i)}<div>${i.bought?`<p class="soft">Last price</p><p class="price">${num(i.price)?esc(gbp(i.price)):'Not known'}</p>`:num(i.price)?`<p class="foot">${prices(i)}</p>`:'<p>Price not checked yet</p>'}${i.bought?'':`<p class="soft" role="status">${checking===i.id?'Checking the shop now…':esc([fresh(i),i.checkNote].filter(Boolean).join('. '))}</p>`}${!i.bought&&!num(i.price)&&i.checkNote?'<button class="main" data-act="edit" style="margin-top:8px">Add the price</button> ':''}${u&&!i.bought?`<button data-act="check" ${checking===i.id?'disabled':''} style="margin-top:8px">Check price now</button>`:''}</div>${i.bought?'':`<p>${stock(i)}</p>`}${!i.bought&&Array.isArray(i.sizes)&&i.sizes.length?`<div><h3>Your size or shade</h3><p class="soft">${esc(sizeNote(i)||'Tap yours, even if it is sold out.')} ${i.sizeFrom==='shop'||i.sizeFrom==='usual'?'Tap another to change it.':kindOf(i)&&i.shop?`Similar things from ${esc(i.shop)} will start on it.`:''}</p><div class="sizes">${i.sizes.map(z=>`<button data-size="${esc(z)}" aria-pressed="${z===i.size}">${esc(z)}${i.levels?.[z]&&i.levels[z]!=='in'?`<small>${i.levels[z]==='low'?'low':'sold out'}</small>`:''}</button>`).join('')}</div></div>`:''}${historyHtml(i)}${status(i)?`<p>${esc(status(i))}</p>`:''}${u?`<a class="shop" href="${esc(u)}" target="_blank" rel="noopener">See it at ${esc(i.shop||'the shop')}</a>`:''}${elsewhere(i,{esc,gbp,when})}${!i.bought&&live().some(c=>c.shop===i.shop)?shopCard('Codes and sales',live().filter(c=>c.shop===i.shop),{esc,day},live().some(c=>c.shop===i.shop&&c.code)?'Tap a code to copy it. Not tested at checkout.':''):''}${u&&!i.bought&&num(i.price)?`<div><label for="target"><h3>Target price</h3><span class="soft">${num(i.target)?`Alerts wait until it is ${esc(gbp(i.target))} or less.`:'Only get a price alert once it is this low.'}</span></label><span class="paste"><input id="target" inputmode="decimal" autocomplete="off" placeholder="£" value="${num(i.target)?i.target.toFixed(2):''}"><button data-act="target">Set</button></span></div>`:''}${u||i.bought?'':'<p class="soft">Add a shop link to get price checks.</p>'}<div class="acts">${i.bought?'<button data-act="unbuy">Move back to wishlist</button>':'<button class="main" data-act="buy">I bought it</button><button data-act="edit">Edit</button>'}<button data-act="del">Remove</button></div><button class="plain" data-act="close">Close</button>`}
 function toast(t,undo){clearTimeout(tt);$('toast').innerHTML=`<span>${esc(t)}</span>${undo?'<button>Undo</button>':''}`;$('toast').hidden=false;if(undo)$('toast').querySelector('button').onclick=()=>{$('toast').hidden=true;undo()};tt=setTimeout(()=>$('toast').hidden=true,7000)}
-const fail=e=>e?.code==='invalid_argument'?"That didn't save. Close the app and open it again.":e?.code==='quota_exceeded'?'The list is full. Remove a few things first.':"That didn't save. Check your connection and try again."
+const fail=e=>e?.code==='invalid_argument'?"That didn't save. Close the app and open it again.":e?.code==='full'?'The list is full. Remove a few things first.':"That didn't save. Check your connection and try again."
 async function write(fn){if(busy)return false;busy=true;try{await fn();return true}catch(e){toast(fail(e));return false}finally{busy=false}}
 const outfitTab=setUpOutfits({getItems:()=>items,store,write,toast,esc,gbp})
 // Things with no size picked take the last one picked at that shop, or the usual one from My sizes.
@@ -104,7 +105,7 @@ $('hand').onclick=()=>{const u=$('url').value;openEdit(null,true);$('url').value
 /** Saves from the link alone, then fills in the name, price and photo from the shop. */
 async function addLink(url){
  $('save').disabled=$('paste').disabled=true;toast('Saving it…');let r
- const ok=await write(async()=>{r=await store.call('add',{link:url})});$('save').disabled=$('paste').disabled=false
+ const ok=await write(async()=>{r=await store.call('add',{link:url});if(r.full)throw{code:'full'}});$('save').disabled=$('paste').disabled=false
  if(!ok){if(!$('edit').open)openEdit();$('url').value=url;$('err').textContent="That didn't save. The link is still here, so try again.";$('err').hidden=false;return}
  $('edit').close();if(!r.existing)busyIds.add(r.id);await store.poll()
  const got=()=>items.find(x=>x.id===r.id)
@@ -176,14 +177,18 @@ $('more').onclick=()=>{alerts();$('alerts').showModal()};$('aclose').onclick=()=
 $('aon').onclick=async()=>{try{if(await Notification.requestPermission()==='granted'){const k=Uint8Array.from(atob(store.vapid.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));const sub=await(await navigator.serviceWorker.ready).pushManager.subscribe({userVisibleOnly:true,applicationServerKey:k});await store.call('subscribe',{sub:sub.toJSON()})}}catch{toast("Alerts didn't turn on. Try again in a moment.")}alerts()}
 $('atest').onclick=async()=>{try{const sub=await(await navigator.serviceWorker.ready).pushManager.getSubscription();const r=await store.call('testpush',{endpoint:sub.endpoint});toast(r.sent?'Sent. It should appear in a few seconds.':"That didn't send. Turn alerts off and on again.")}catch{toast("That didn't send. Try again in a moment.")}}
 $('aoff').onclick=async()=>{try{const sub=await(await navigator.serviceWorker.ready).pushManager.getSubscription();if(sub){await store.call('unsubscribe',{endpoint:sub.endpoint});await sub.unsubscribe()}}catch{toast("That didn't work. Try again in a moment.")}alerts()}
+// A phone that switches to another list takes its alerts along.
+async function claimAlerts(){try{const sub=await(await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription();if(sub)await store.call('subscribe',{sub:sub.toJSON()})}catch{}}
+async function stopAlerts(){try{const sub=await(await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription();if(sub){await store.call('unsubscribe',{endpoint:sub.endpoint}).catch(()=>{});await sub.unsubscribe()}}catch{}}
 let begun=false
 function start(){
- $('gate').hidden=true;$('app').hidden=$('more').hidden=false
- alerts()
+ $('gate').hidden=true;$('app').hidden=$('more').hidden=$('who').hidden=false
+ alerts().then(claimAlerts)
  if(begun){takeShared();return store.poll()}begun=true
  store.onChange(s=>{items=s.items;codes=s.codes;limit=s.limit;sizes=s.sizes;ready=true;draw();fillSizes()},e=>{if(e.code==='code'){store.setCode('');return gate()}if(!ready){$('state').hidden=false;$('state').textContent="Can't reach your list right now. It will appear when the connection is back."}})
  takeShared()
 }
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{})
 const given=location.hash.match(/^#code=([\w-]+)$/);if(given){store.setCode(given[1]);history.replaceState(null,'',location.pathname)}
-store.hasCode()?start():gate()
+const people=setUpPeople({store,toast,esc,day,start,stopAlerts})
+people.joining()?people.showJoin():store.hasCode()?start():gate()

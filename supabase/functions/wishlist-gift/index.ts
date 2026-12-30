@@ -1,11 +1,12 @@
 import postgres from 'npm:postgres@3.4.5'
 
-// The gift page's own backend, with its own code. It reads the list but never writes to it, so nothing done here shows in the wishlist.
+// The gift page's own backend, with its own code. It reads the first list, and nobody else's, but never writes to it, so nothing done here shows in the wishlist.
 // Deployed with verify_jwt off: every request must carry the gift code.
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { max: 2, prepare: false })
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type, x-gift-code', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'content-type': 'application/json', 'cache-control': 'no-store' } })
 
+const LIST = 'first'
 const config = async (key: string) => (await sql`select value from wl_config where key = ${key}`)[0]?.value
 const sha = async (s: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('')
 
@@ -31,16 +32,16 @@ Deno.serve(async (req) => {
     const id = String(body.id ?? '')
     if (body.action === 'state') {
       return reply({
-        items: await sql`select id, data from wl_items`,
+        items: await sql`select id, data from wl_items where person = ${LIST}`,
         gifts: await sql`select item_id as id, data, at from wl_gifts`,
-        sizes: (await config('settings'))?.sizes ?? {},
+        sizes: (await sql`select settings from wl_people where id = ${LIST}`)[0]?.settings?.sizes ?? {},
       })
     }
     if (body.action === 'mark') {
       // Keeps its own copy of the basics, so the gift is still listed if the item is later removed from the wishlist.
       const r = await sql`insert into wl_gifts (item_id, data)
         select id, jsonb_build_object('name', data->'name', 'shop', data->'shop', 'image', data->'image', 'url', data->'url', 'price', data->'price', 'size', data->'size')
-        from wl_items where id = ${id} on conflict (item_id) do nothing returning item_id`
+        from wl_items where person = ${LIST} and id = ${id} on conflict (item_id) do nothing returning item_id`
       return reply({ ok: true, added: r.length })
     }
     if (body.action === 'unmark') {

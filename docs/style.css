@@ -93,3 +93,7 @@ a.shop{display:grid;place-items:center;min-height:50px;border-radius:12px;backgr
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 .get{max-width:480px;margin:auto;padding:36px 20px;display:grid;gap:22px}
 .others{display:grid;gap:14px;padding:0;margin:10px 0;list-style:none}.others p{margin-top:6px}
+#join{max-width:440px;margin:auto;padding:10vh 16px 40px}
+.mycode{font:800 24px/1.3 Gabarito,sans-serif;letter-spacing:.03em;background:var(--wash);border-radius:12px;padding:12px 14px;margin:8px 0;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+.people{display:grid;gap:12px}.people ul{list-style:none;margin:0;padding:0}.people li{display:grid;gap:8px;padding:12px 0;border-top:2px dashed var(--line)}.people li>span:first-child{overflow-wrap:anywhere}
+.fresh{display:grid;gap:8px;background:var(--wash);border-radius:14px;padding:14px}.fresh .link{font-size:14px;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
