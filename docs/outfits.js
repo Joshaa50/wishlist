@@ -94,7 +94,6 @@ export function setUpOutfits({ getItems, store, write, toast, esc, gbp }) {
     problem('')
     showTotal()
   })
-  $('ocancel').onclick = () => $('outfit').close()
   $('of').addEventListener('submit', async (e) => {
     e.preventDefault()
     const all = getItems(), name = $('oname').value.trim() || old || freeName(all)

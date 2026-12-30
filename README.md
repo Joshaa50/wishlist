@@ -7,7 +7,7 @@ A phone-friendly shopping wishlist: price drops, restock and size alerts, "wait 
 - `docs/gift.html` and `supabase/functions/wishlist-gift/` are the gift page: a separate page with its own code, where items can be marked as bought.
 - `supabase/migrations/` sets up the database and the twice-daily price check.
 
-The list itself is not in this repo. It lives in Supabase, and every request needs the list's private code, which is stored only as a hash.
+The lists are not in this repo. They live in Supabase, and every request needs a person's private code, which is stored only as a hash.
 
 ## Working on it
 
@@ -15,7 +15,20 @@ The list itself is not in this repo. It lives in Supabase, and every request nee
 - Run the tests: `npm test`
 - Deploy the backend: `supabase functions deploy wishlist --no-verify-jwt`, and the same for `wishlist-gift`
 
+## People
+
+Each person in `wl_people` has a private code and a separate list, settings, phones and code marks. There are no usernames: the code says who it is.
+
+- The first list (`owner`) can invite people from its Account window. An invite link works once, for a week, and carries a random token after the `#`, so it never reaches a server log. Only hashes of tokens and codes are stored.
+- The phone makes the new code (16 random characters). A code like that can't be guessed, so wrong tries by strangers never lock its owner out. The first list has a code somebody chose (`strong` is false), so tries at it are limited.
+- **Every query on `wl_items`, `wl_subs` and `wl_code_marks` must say whose rows it means.** `test/people.test.js` checks this, and the database refuses an item with no person.
+- `wl_codes` is shared, but people only see codes for shops on their own list, so nobody learns where someone else shops. "Didn't work" and "Got it" go in `wl_code_marks`.
+- Never deploy a backend from before `0006_people_live.sql`: it knows only one list. That migration also empties `access_hash`, so an old copy lets nobody in.
+- To change the first list's code, set `code_hash` on the row with `id = 'first'` to the SHA-256 of the code in lower case, letters and digits only.
+
 ## Gift marks stay private
+
+The gift page shows the first list and no other.
 
 Marks live in `wl_gifts`. The `wishlist` function must never read or return that table, and `wishlist-gift` must never write to `wl_items`, so the wishlist looks and behaves the same whether or not something is marked. `npm test` checks both.
 

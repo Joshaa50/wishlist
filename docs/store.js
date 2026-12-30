@@ -4,6 +4,8 @@ export const API = 'https://plozffkyyqzwfmdqfttq.supabase.co/functions/v1/wishli
 const read = (k) => { try { return localStorage[k] || '' } catch { return '' } }
 const keep = (k, v) => { try { v ? (localStorage[k] = v) : localStorage.removeItem(k) } catch {} }
 let code = read('wlCode')
+// A changed code that the backend hasn't confirmed yet.
+let next = read('wlNext')
 let last = null
 let changed = () => {}
 let failed = () => {}
@@ -13,6 +15,7 @@ async function call(action, body = {}) {
   try {
     r = await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json', 'x-wishlist-code': code }, body: JSON.stringify({ ...body, action }) })
   } catch { throw { code: 'unavailable' } }
+  if (r.status === 401 && next) { store.setCode(next); store.setNext(''); return call(action, body) }
   if (r.status === 401) throw { code: 'code' }
   if (r.status === 429) throw { code: 'wait' }
   if (r.status === 410) throw { code: 'invite' }
@@ -26,8 +29,8 @@ async function refresh() {
   const s = await call('state')
   store.vapid = s.vapid
   store.me = { name: s.name, owner: !!s.owner }
-  const next = { items: flat(s.items), codes: flat(s.codes), limit: s.limit, sizes: s.sizes ?? {} }
-  if (JSON.stringify(next) !== JSON.stringify(last)) { last = next; changed(next) }
+  const state = { items: flat(s.items), codes: flat(s.codes), limit: s.limit, sizes: s.sizes ?? {} }
+  if (JSON.stringify(state) !== JSON.stringify(last)) { last = state; changed(state) }
 }
 const poll = () => refresh().catch((e) => failed(e))
 
@@ -47,6 +50,7 @@ export const store = {
   collection: (name) => ({ doc: (id = crypto.randomUUID()) => doc(name + '/' + id) }),
   hasCode: () => !!code,
   code: () => code,
+  setNext(c) { next = c; keep('wlNext', c) },
   setCode(c) { code = c.trim(); last = null; keep('wlCode', code) },
   onChange(next, error) {
     changed = next

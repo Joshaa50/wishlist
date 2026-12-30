@@ -31,7 +31,7 @@ ${had ? '<p><b>This phone already has a wishlist open.</b> Carry on and it switc
 <p id="jerr" role="alert" class="drop" hidden></p>
 <button class="main">${again ? 'Get my new code' : 'Start my wishlist'}</button>
 ${had ? '<button type="button" id="jkeep">Keep the one that is open</button>' : ''}
-<p class="soft">Your list is stored online by the person who invited you, who looks after this app. They can't open it in the app, but they do run the database it is kept in. You can delete it whenever you like.</p>`
+<p class="soft">The app never shows your list to anyone else, but whoever runs the app can reach the database it is kept in. You can delete your list whenever you like.</p>`
     if (had) $('jkeep').onclick = () => { history.replaceState(null, '', location.pathname); el.hidden = true; start() }
     el.onsubmit = async (e) => {
       e.preventDefault()
@@ -54,7 +54,7 @@ ${had ? '<button type="button" id="jkeep">Keep the one that is open</button>' : 
   function showCode(code) {
     const el = $('join')
     el.innerHTML = `<h1>Keep this code</h1><p>It is the only way into your list on another phone, or from the Home Screen on an iPhone. Save it somewhere safe, like your notes or passwords.</p>
-<p class="mycode">${esc(code)}</p><button type="button" id="jcopy">Copy my code</button><button class="main">Open my wishlist</button><p class="soft">You can see it again under Account.</p>`
+<p class="mycode">${esc(code)}</p><button type="button" id="jcopy">Copy my code</button><button class="main">Open my wishlist</button><p class="soft">You can see it again under Account, the person icon at the top.</p>`
     $('jcopy').onclick = () => copy(code, 'Code copied')
     el.onsubmit = (e) => { e.preventDefault(); el.hidden = true; start() }
     scrollTo(0, 0)
@@ -74,12 +74,10 @@ ${fresh ? `<div class="fresh"><b>${fresh.again ? `New code link for ${esc(fresh.
 <form id="inv" class="paste"><input id="iname" maxlength="40" autocomplete="off" placeholder="Their name" aria-label="Name of the person to invite"><button>Invite</button></form>
 ${!list ? '<p class="soft">Loading…</p>' : list === 'failed' ? `<p class="soft">Can't load the names right now.</p>` : `<ul>${list.people.map(row).join('')}${list.invites.filter((i) => !i.person).map((i) => `<li><span><b>${esc(i.name)}</b> <small>Invited, link ends ${esc(day(i.ends))}</small></span><span class="acts"><button data-do="uninvite ${esc(i.id)}">Cancel invite</button></span></li>`).join('')}</ul>`}</section>`
     const typed = $('iname')?.value ?? '', focused = document.activeElement?.id === 'iname'
-    $('acct').innerHTML = `<h2 id="act">Account</h2>
-<div><h3>Your private code</h3><p class="soft">Opens this list on another phone and in the iPhone shortcut. Anyone who has it can see and change your list.</p><p class="mycode">${shown ? esc(store.code()) : '••••••••'}</p><div class="acts"><button data-do="show">${shown ? 'Hide' : 'Show'}</button><button data-do="copy">Copy</button></div></div>
+    $('acct').innerHTML = `<div><h3>Your private code</h3><p class="soft">Opens this list on another phone and in the iPhone shortcut. Anyone who has it can see and change your list.</p><p class="mycode">${shown ? esc(store.code()) : '••••••••'}</p><div class="acts"><button data-do="show">${shown ? 'Hide' : 'Show'}</button><button data-do="copy">Copy</button></div></div>
 ${people}
 <div class="acts">${ask('out', 'Sign out on this phone', 'Got your code? Tap to sign out')}${owner ? '' : ask('newcode', 'Change my code', 'Stop the old code everywhere?')}</div>
-${owner ? '' : `<div class="acts">${ask('leave', 'Delete my wishlist', 'Delete everything for good?')}</div>`}
-<button class="plain" data-do="close">Close</button>`
+${owner ? '' : `<div class="acts">${ask('leave', 'Delete my wishlist', 'Delete everything for good?')}</div>`}`
     if (typed) $('iname').value = typed
     if (focused) $('iname').focus()
   }
@@ -92,7 +90,6 @@ ${owner ? '' : `<div class="acts">${ask('leave', 'Delete my wishlist', 'Delete e
   const DO = {
     show: () => { shown = !shown },
     copy: () => copy(store.code(), 'Code copied'),
-    close: () => $('account').close(),
     async send() {
       if (!navigator.share) return copy(fresh.url, 'Link copied')
       try { await navigator.share({ text: fresh.again ? 'Here is a new link to your wishlist:' : 'Here is your own wishlist:', url: fresh.url }) } catch (e) { if (e?.name !== 'AbortError') await copy(fresh.url, 'Link copied') }
@@ -100,17 +97,18 @@ ${owner ? '' : `<div class="acts">${ask('leave', 'Delete my wishlist', 'Delete e
     renew: (id) => send(list.people.find((p) => p.id === id).name, 'renew', { id }, true),
     async uninvite(id) { await store.call('uninvite', { id }); fresh = null; await load(); toast('Invite cancelled') },
     async remove(id) { await store.call('remove', { id }); fresh = null; await load(); toast('Removed') },
-    async out() { await stopAlerts(); store.setCode(''); location.reload() },
+    async out() { await stopAlerts(); store.setNext(''); store.setCode(''); location.reload() },
     async newcode() {
-      const old = store.code(), code = makeCode()
-      await store.call('newcode', { newCode: code }).catch(() => {})
-      // The answer can get lost on the way back, so whichever code opens the list is the right one.
+      const code = makeCode()
+      // The answer can get lost on the way back. Until it is clear, the phone keeps both codes and uses whichever opens the list.
+      store.setNext(code)
+      await store.call('newcode', { newCode: code })
       store.setCode(code)
-      try { await store.refresh() } catch (e) { if (e.code === 'code') store.setCode(old); throw e }
+      store.setNext('')
       shown = true
       toast('Your code has changed. Save the new one.')
     },
-    async leave() { await stopAlerts(); await store.call('leave'); store.setCode(''); location.reload() },
+    async leave() { await stopAlerts(); await store.call('leave'); store.setNext(''); store.setCode(''); location.reload() },
   }
   $('acct').addEventListener('click', async (e) => {
     const key = e.target.closest('[data-do]')?.dataset.do

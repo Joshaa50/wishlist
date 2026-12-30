@@ -214,7 +214,7 @@ async function daily() {
     }
   }
   await Promise.all([worker(), worker(), worker(), worker()])
-  const fresh = await sql`update wl_codes set notified = true where not notified and data->>'dead' is distinct from 'true' returning id, data`
+  const fresh = await sql<{ id: string; data: Record<string, unknown> }[]>`update wl_codes set notified = true where not notified and data->>'dead' is distinct from 'true' returning id, data`
   if (fresh.length) for (const person of await sql<Person[]>`select * from wl_people`) {
     for (const c of await seenBy(person, fresh)) await push(person.id, c.data.code ? `New ${c.data.shop} code to try: ${c.data.code}${c.data.deal ? ', ' + c.data.deal : ''}` : `${c.data.shop} sale: ${c.data.deal}`)
   }
@@ -329,7 +329,7 @@ Deno.serve(async (req) => {
         const { limit = null, sizes = {} } = me.settings
         return reply({
           items: await sql`select id, data from wl_items where person = ${me.id}`,
-          codes: await seenBy(me, await sql`select id, data from wl_codes`),
+          codes: await seenBy(me, await sql<{ id: string; data: Record<string, unknown> }[]>`select id, data from wl_codes`),
           limit, sizes, name: me.name, owner: me.owner, vapid: (await vapid()).publicKey,
         })
       }

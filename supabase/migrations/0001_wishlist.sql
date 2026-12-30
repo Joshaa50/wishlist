@@ -15,7 +15,7 @@ create extension if not exists pg_net with schema extensions;
 
 insert into wl_config values ('cron_secret', to_jsonb(encode(extensions.gen_random_bytes(24), 'hex')));
 
--- Private code. Run this by hand, note the code it prints, and never commit it. Run it again to change the code.
+-- Since 0005 the code lives in wl_people instead; see the README. Before that: run this by hand, note the code it prints, and never commit it. Run it again to change the code.
 --   with c as (select encode(extensions.gen_random_bytes(10), 'hex') code),
 --   i as (insert into wl_config select 'access_hash', to_jsonb(encode(extensions.digest(code, 'sha256'), 'hex')) from c
 --         on conflict (key) do update set value = excluded.value)
