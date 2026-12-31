@@ -15,7 +15,7 @@ async function call(action, body = {}) {
   } catch { throw { code: 'unavailable' } }
   if (!r.ok) {
     const why = (await r.json().catch(() => null))?.error
-    throw { code: ['code', 'wait', 'login', 'taken', 'closed', 'full', 'username', 'password', 'who', 'email', 'emailused', 'nomail', 'nosend'].includes(why) ? why : 'unavailable' }
+    throw { code: ['code', 'wait', 'login', 'taken', 'closed', 'full', 'username', 'password'].includes(why) ? why : 'unavailable' }
   }
   return r.json()
 }
@@ -24,7 +24,7 @@ const flat = (rows) => rows.map((r) => ({ ...r.data, id: r.id }))
 async function refresh() {
   const s = await call('state')
   store.vapid = s.vapid
-  store.me = { username: s.username ?? '', owner: !!s.owner, email: s.email ?? '', canMail: !!s.canMail }
+  store.me = { username: s.username ?? '', owner: !!s.owner }
   const state = { items: flat(s.items), codes: flat(s.codes), limit: s.limit, sizes: s.sizes ?? {} }
   if (JSON.stringify(state) !== JSON.stringify(last)) { last = state; changed(state) }
 }

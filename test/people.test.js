@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { checkPassword, cleanEmail, cleanUsername, codesFor, goodPassword, hashPassword, madeCode, mailCode, plainCode, pushUrl } from '../supabase/functions/wishlist/people.js'
+import { checkPassword, cleanUsername, codesFor, goodPassword, hashPassword, madeCode, plainCode, pushUrl } from '../supabase/functions/wishlist/people.js'
 import { makeCode } from '../docs/people.js'
 
 const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8')
@@ -17,12 +17,6 @@ test('a code made on the phone is one the backend accepts as unguessable', () =>
 test('usernames ignore capitals and keep to plain characters', () => {
   assert.equal(cleanUsername(' Sam.Lee_1 '), 'sam.lee_1')
   for (const u of ['', 'ab', '.sam', 'sam-', 'sam lee', '<b>sam', 'sаm', 'a'.repeat(21), null]) assert.equal(cleanUsername(u), null, String(u))
-})
-
-test('an email is one plain address, in small letters', () => {
-  assert.equal(cleanEmail(' Sam.Lee+x@Mail.Example.co.uk '), 'sam.lee+x@mail.example.co.uk')
-  for (const e of ['', 'sam', 'sam@x', 'a@b.com, c@d.com', 'a@b.com\nBcc: c@d.com', '<a@b.com>', '"a"@b.com', 'a@b..com', 'a'.repeat(250) + '@b.com', null, ['a@b.com', 'c@d.com']]) assert.equal(cleanEmail(e), null, String(e))
-  for (let i = 0; i < 200; i++) assert.match(mailCode(), /^\d{6}$/)
 })
 
 test('easy passwords are refused', () => {

@@ -1,10 +1,9 @@
 import postgres from 'npm:postgres@3.4.5'
 import webpush from 'npm:web-push@3.6.7'
-import nodemailer from 'npm:nodemailer@10.6.11'
 import { betterStock, boardFor, linkIn, nameFor, newsFor, originalPrice, parseProduct, safeUrl, shopFor, shopifyUrl } from './parse.js'
 import { identity, sameProduct } from './elsewhere.js'
 import { codeId, codesIn, NOT_FOR_CODES, productLinks, SHOPS } from './search.js'
-import { checkPassword, cleanEmail, cleanUsername, codesFor, goodPassword, hashPassword, madeCode, mailCode, plainCode, pushUrl } from './people.js'
+import { checkPassword, cleanUsername, codesFor, goodPassword, hashPassword, madeCode, plainCode, pushUrl } from './people.js'
 
 // Deployed with verify_jwt off: apart from signing up and in, every request must carry a phone's token, a private code or the scheduler's secret.
 // Every query on wl_items, wl_subs or wl_code_marks must say whose rows it means. test/people.test.js checks that.
@@ -21,7 +20,7 @@ async function vapid() {
   return await config('vapid')
 }
 
-type Person = { id: string; username: string | null; pass: string | null; email: string | null; code_hash: string; owner: boolean; settings: Record<string, unknown>; shops: string[]; created_at: Date }
+type Person = { id: string; username: string | null; pass: string | null; code_hash: string; owner: boolean; settings: Record<string, unknown>; shops: string[]; created_at: Date }
 const MAX_PEOPLE = 100, MAX_A_DAY = 25, MAX_ITEMS = 300
 
 /** Sends an alert to one person's phones, or to just one of them. */
@@ -220,7 +219,6 @@ async function daily() {
     for (const c of await seenBy(person, fresh)) await push(person.id, c.data.code ? `New ${c.data.shop} code to try: ${c.data.code}${c.data.deal ? ', ' + c.data.deal : ''}` : `${c.data.shop} sale: ${c.data.deal}`)
   }
   await sql`delete from wl_doors where at < now() - interval '1 day'`
-  await sql`delete from wl_mail where at < now() - interval '1 day'`
   await sql`delete from wl_sessions where seen_at < now() - interval '180 days'`
   return { checked, left: left - checked }
 }
@@ -282,91 +280,6 @@ async function session(person: string) {
   return reply({ token })
 }
 
-// The app's own Gmail address and an app password for it. Without them, the backup code is the only way to reset a password.
-const MAIL = { user: Deno.env.get('MAIL_USER') ?? '', pass: (Deno.env.get('MAIL_PASS') ?? '').replace(/\s/g, '') }
-const canMail = !!(MAIL.user && MAIL.pass)
-
-/** Emails somebody a new code, which replaces the last one. */
-async function sendCode(person: string, kind: 'confirm' | 'reset', email: string, username: string | null) {
-  const code = mailCode()
-  await sql`insert into wl_mail (person, kind, email, code_hash) values (${person}, ${kind}, ${email}, ${await sha(person + kind + code)})
-    on conflict (person, kind) do update set email = excluded.email, code_hash = excluded.code_hash, tries = 0, at = now()`
-  const what = kind === 'reset' ? 'set a new password' : 'add this email to your wishlist account'
-  // Gmail over port 465, because Supabase blocks 25 and 587.
-  const post = nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: MAIL, connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 15000 })
-  await post.sendMail({
-    from: { name: 'Wishlist', address: MAIL.user }, to: email, subject: `${code} is your Wishlist code`,
-    text: `Hi${username ? ' ' + username : ''},\n\nYour code to ${what} is ${code}\n\nType it into the app within 15 minutes.${kind === 'reset' && username ? ` Your username is ${username}.` : ''}\n\nIf you didn't ask for this, you can ignore it. Nothing changes without the code, so don't share it with anyone.`,
-  })
-}
-/** The email address a code was sent to, or null when the code is wrong, old or has been tried too often. */
-async function codeFits(person: string, kind: string, code: unknown) {
-  // The try is counted first, so many at once can't slip through.
-  const [m] = await sql`update wl_mail set tries = tries + 1 where person = ${person} and kind = ${kind} and tries < 5 and at > now() - interval '15 minutes' returning email, code_hash`
-  return m && m.code_hash === (await sha(person + kind + String(code ?? '').replace(/\D/g, ''))) ? (m.email as string) : null
-}
-
-/** Forgotten passwords by email. Asking gets the same answer whether or not there is such an account or it has an email. */
-async function forgotten(req: Request, body: Record<string, unknown>) {
-  if (!canMail) return reply({ error: 'nomail' }, 409)
-  const typed = cleanEmail(body.username) ?? cleanUsername(body.username)
-  if (!typed) return reply({ error: 'who' }, 400)
-  const find = async () => (await sql<Person[]>`select * from wl_people where email is not null and ${typed.includes('@') ? sql`email = ${typed}` : sql`username = ${typed}`}`)[0]
-  if (body.action === 'forgot') {
-    if ((await tooMany('mailnet', from(req), 60, 10)) || (await tooMany('mail', typed, 60, 4, 20))) return reply({ error: 'wait' }, 429)
-    // Sent after answering, so the time it takes says nothing either.
-    const send = find().then((who) => who && sendCode(who.id, 'reset', who.email!, who.username)).catch((e) => console.error('email failed', e))
-    const edge = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime
-    edge?.waitUntil(send)
-    return reply({ ok: true })
-  }
-  if (await tooMany('net', from(req), 15, 30, 300)) return reply({ error: 'wait' }, 429)
-  const who = await find()
-  if (!who || (await codeFits(who.id, 'reset', body.digits)) !== who.email) return reply({ error: 'login' }, 401)
-  if (!goodPassword(body.password, who.username ?? '\n')) return reply({ error: 'password' }, 400)
-  return await newPassword(req, who, body.password as string)
-}
-
-/** Sets a new password, signs every phone out, and signs this one in. */
-async function newPassword(req: Request, who: Person, password: string) {
-  await sql`update wl_people set pass = ${await hashPassword(password)} where id = ${who.id}`
-  await sql`delete from wl_sessions where person = ${who.id}`
-  await sql`delete from wl_mail where person = ${who.id}`
-  await forgive(req, who.username!)
-  return await session(who.id)
-}
-
-/** Adds an email to an account. It only counts once the code sent to it comes back, so a typing slip can't hand the account to a stranger. */
-async function email(req: Request, me: Person, body: Record<string, unknown>, given: string) {
-  if (body.action === 'noemail') {
-    await sql`update wl_people set email = null where id = ${me.id}`
-    await sql`delete from wl_mail where person = ${me.id}`
-    return reply({ ok: true })
-  }
-  if (!canMail) return reply({ error: 'nomail' }, 409)
-  if (body.action === 'emailcode') {
-    const to = await codeFits(me.id, 'confirm', body.digits)
-    if (!to) return reply({ error: 'login' }, 401)
-    const [taken] = await sql`select 1 from wl_people where email = ${to} and id <> ${me.id}`
-    if (taken) return reply({ error: 'emailused' }, 409)
-    await sql`update wl_people set email = ${to} where id = ${me.id}`
-    await sql`delete from wl_mail where person = ${me.id}`
-    return reply({ ok: true })
-  }
-  const to = cleanEmail(body.email)
-  if (!to) return reply({ error: 'email' }, 400)
-  // An email can reset the password, so a phone left lying around isn't enough. The first list's private code can already do that.
-  if (!me.username || !me.pass) return reply({ error: 'request' }, 400)
-  if (/^[0-9a-f]{64}$/.test(given)) {
-    if (await guessing(req, me.username)) return reply({ error: 'wait' }, 429)
-    if (!(await checkPassword(body.current, me.pass))) return reply({ error: 'login' }, 401)
-    await forgive(req, me.username)
-  }
-  if ((await tooMany('mail', me.id, 60, 4, 20))) return reply({ error: 'wait' }, 429)
-  try { await sendCode(me.id, 'confirm', to, me.username) } catch (e) { console.error('email failed', e); return reply({ error: 'nosend' }, 502) }
-  return reply({ ok: true })
-}
-
 /** Signing up, signing in, and setting a new password with the backup code. */
 async function enter(req: Request, body: Record<string, unknown>) {
   const username = cleanUsername(body.username), password = body.password
@@ -390,7 +303,8 @@ async function enter(req: Request, body: Record<string, unknown>) {
   } else {
     if (!who || !plainCode(body.backup) || (await sha(plainCode(body.backup))) !== who.code_hash) return reply({ error: 'login' }, 401)
     if (!goodPassword(password, username)) return reply({ error: 'password' }, 400)
-    return await newPassword(req, who, password as string)
+    await sql`update wl_people set pass = ${await hashPassword(password as string)} where id = ${who.id}`
+    await sql`delete from wl_sessions where person = ${who.id}`
   }
   await forgive(req, username)
   return await session(who.id)
@@ -428,7 +342,6 @@ Deno.serve(async (req) => {
       return reply(await daily())
     }
     if (['signup', 'login', 'reset'].includes(body.action)) return await enter(req, body)
-    if (['forgot', 'mailreset'].includes(body.action)) return await forgotten(req, body)
     // The shortcut sends the code with the link, because that takes fewer steps to set up than a header.
     const given = req.headers.get('x-wishlist-code') ?? ''
     const me = await access(req, String(body.code || given), !!body.code)
@@ -445,7 +358,7 @@ Deno.serve(async (req) => {
         return reply({
           items: await sql`select id, data from wl_items where person = ${me.id}`,
           codes: await seenBy(me, await sql<{ id: string; data: Record<string, unknown> }[]>`select id, data from wl_codes`),
-          limit, sizes, username: me.username, email: me.email, canMail, owner: me.owner, vapid: (await vapid()).publicKey,
+          limit, sizes, username: me.username, owner: me.owner, vapid: (await vapid()).publicKey,
         })
       }
       case 'put':
@@ -479,10 +392,6 @@ Deno.serve(async (req) => {
         return reply({ ok: true })
       case 'account':
         return await account(req, me, body, given)
-      case 'email':
-      case 'emailcode':
-      case 'noemail':
-        return await email(req, me, body, given)
       case 'signout':
         await sql`delete from wl_sessions where person = ${me.id} and token_hash = ${await sha(given)}`
         return reply({ ok: true })

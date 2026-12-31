@@ -9,11 +9,6 @@ export const madeCode = (s) => plainCode(s).length === 16 && [...plainCode(s)].e
 /** Usernames ignore capitals. 3 to 20 letters, digits, dots, dashes and underscores, or null. */
 export const cleanUsername = (s) => { const u = String(s ?? '').trim().toLowerCase(); return /^[a-z0-9][a-z0-9._-]{1,18}[a-z0-9]$/.test(u) ? u : null }
 
-/** An email address as it is saved and compared, or null. Nothing that could add a line or a second address to an email gets through. */
-export const cleanEmail = (s) => { const e = String(s ?? '').trim().toLowerCase(); return e.length <= 254 && /^[a-z0-9.!#$%&*+/=?^_{|}~-]+@([a-z0-9-]+\.)+[a-z]{2,}$/.test(e) ? e : null }
-/** Six random digits for an email. */
-export const mailCode = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0')
-
 const COMMON = /^(.)\1*$|^(0?123456789?0?|87654321|(qwerty|asdfgh|password|passw0rd|iloveyou|letmein|welcome|wishlist|football|princess|sunshine|abc123|1q2w3e4r|liverpool|charlie|monkey|dragon)\w{0,4})\W*$/i
 /** Long enough, and not one of the first things a stranger would try. */
 export function goodPassword(password, username) {

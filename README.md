@@ -20,8 +20,7 @@ The lists are not in this repo. They live in Supabase, and every request needs a
 Anyone can sign up with a username and password. Each person in `wl_people` has a separate list, settings, phones and code marks.
 
 - Passwords are kept as salted PBKDF2 (600,000 rounds). Signing in gives the phone a random token, kept as a hash in `wl_sessions`, which lasts until 180 days without use. Changing a password signs other phones out.
-- An email is optional and only resets a forgotten password (`forgot`, `mailreset`). It is added under Account and saved once a code sent to it is typed in. Codes have six digits and last 15 minutes or five tries (`wl_mail`). They are codes and not links, because a link would open Safari instead of the Home Screen app. Emails go through the app's own Gmail address: the function's secrets `MAIL_USER` and `MAIL_PASS` (a Google app password). Without those, the app only offers the backup code. At most 20 are sent an hour.
-- The phone makes a backup code at sign-up, which sets a new password (`reset`) and is what the iPhone shortcut sends. In the shortcut it can save things, never read or change the list.
+- There are no emails. The phone makes a backup code at sign-up, which sets a new password (`reset`) and is what the iPhone shortcut sends. In the shortcut it can save things, never read or change the list.
 - The first list (`owner`) also opens with its own private code, which somebody chose, so tries at it are limited (`wl_tries`). It can add a username and password as well.
 - `wl_doors` counts tries at signing in and up. Ten wrong passwords close a username for 15 minutes, but never for phones already signed in. Sign-ups stop at 25 a day and 100 in all (`MAX_A_DAY`, `MAX_PEOPLE`), which keeps the price checks and database within the free plan.
 - **Every query on `wl_items`, `wl_subs` and `wl_code_marks` must say whose rows it means.** `test/people.test.js` checks this, and the database refuses an item with no person.
